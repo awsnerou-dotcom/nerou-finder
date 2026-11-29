@@ -27,6 +27,9 @@ function fakeGoogle(sites: { siteUrl: string; permissionLevel: string }[]) {
     calls.push({ url, init });
     if (url.includes("oauth2")) return reply({ access_token: "pass-1" });
     if (url.endsWith("/sites")) return reply({ siteEntry: sites });
+    const dims = (JSON.parse(String(init!.body)) as { dimensions: string[] }).dimensions;
+    if (dims.length === 0) return reply({ rows: [{ clicks: 50, impressions: 223, position: 6 }] });
+    if (dims.length === 1) return reply({ rows: [{ keys: ["https://www.neroufinder.com/average-rent-in-al-waab"], clicks: 4, impressions: 60, position: 12 }] });
     return reply({ rows: [{ keys: ["https://www.neroufinder.com/average-rent-in-al-waab", "rent al waab"], clicks: 1, impressions: 20, position: 11.4 }] });
   }) as unknown as typeof fetch;
   return { send, calls };
@@ -39,6 +42,10 @@ describe("asking Google", () => {
     const got = await fetchSearchRows(account, "www.neroufinder.com", { send: g.send, now: Date.parse("2026-11-29T10:00:00Z") });
     expect(got).toMatchObject({ site: "sc-domain:neroufinder.com", from: "2026-10-30", to: "2026-11-26" });
     expect(got.rows[0]).toMatchObject({ query: "rent al waab", position: 11.4 });
+    // totals and pages come without phrases, so what Google hides by phrase is still counted
+    expect(got.totals).toEqual({ clicks: 50, impressions: 223 });
+    expect(got.pages[0]).toMatchObject({ impressions: 60, position: 12 });
+    expect(summarise(got.rows, got.pages, got.totals)).toMatchObject({ clicks: 50, impressions: 223, pages: 1, nearFirstPage: [{ impressions: 60, query: "rent al waab" }] });
     const assertion = new URLSearchParams(String(g.calls[0].init!.body)).get("assertion")!;
     const claims = jwt.verify(assertion, keys.publicKey, { algorithms: ["RS256"], clockTimestamp: Date.parse("2026-11-29T10:00:00Z") / 1000 }) as { scope: string; iss: string };
     expect(claims.scope).toBe("https://www.googleapis.com/auth/webmasters.readonly");
@@ -64,6 +71,10 @@ describe("what is worth doing", () => {
   ]);
   it("adds a page's phrases together, weighted by how often each was seen", () => {
     expect(s.nearFirstPage[0]).toMatchObject({ path: "/a", impressions: 40, position: 11, query: "one" });
+  });
+  it("keeps a page whose phrases Google hid", () => {
+    const only = summarise([], [{ page: "https://www.neroufinder.com/hidden", clicks: 0, impressions: 9, position: 10 }], { clicks: 0, impressions: 9 });
+    expect(only.nearFirstPage).toEqual([{ path: "/hidden", clicks: 0, impressions: 9, position: 10, query: "" }]);
   });
   it("picks the pages near page one and the ones rarely pressed", () => {
     expect(s.nearFirstPage.map(p => p.path)).toEqual(["/a", "/ar/properties/p1"]);

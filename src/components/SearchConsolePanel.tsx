@@ -36,7 +36,7 @@ export default function SearchConsolePanel({ isRtl }: { isRtl: boolean }) {
       <ul className="divide-y divide-surface-2 max-h-56 overflow-y-auto">
         {list.map(p => (
           <li key={p.path} className="py-1.5 flex items-center justify-between gap-3">
-            <a href={p.path} target="_blank" rel="noopener noreferrer" className="text-ink hover:underline truncate"><bdi>{p.query}</bdi><span className="block text-[10px] text-ink-muted truncate" dir="ltr">{p.path}</span></a>
+            <a href={p.path} target="_blank" rel="noopener noreferrer" className="text-ink hover:underline truncate"><bdi>{p.query || t("(phrase hidden by Google)", "(العبارة مخفية من Google)")}</bdi><span className="block text-[10px] text-ink-muted truncate" dir="ltr">{p.path}</span></a>
             <span className="text-ink-muted whitespace-nowrap">{t("place", "الترتيب")} {p.position} · {t("seen", "ظهور")} {p.impressions} · {t("pressed", "ضغط")} {p.clicks}</span>
           </li>
         ))}

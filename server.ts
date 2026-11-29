@@ -10322,7 +10322,7 @@ export async function refreshSearchConsole(opts: { send?: typeof fetch; now?: nu
   try {
     const host = new URL(process.env.APP_URL || "https://neroufinder.com").host;
     const got = await fetchSearchRows(account, host, { send: opts.send, now });
-    saveSearchConsole({ boostOff: searchConsoleState().boostOff, fetchedAt: new Date(now).toISOString(), site: got.site, from: got.from, to: got.to, summary: summarise(got.rows) }, opts.stateFile);
+    saveSearchConsole({ boostOff: searchConsoleState().boostOff, fetchedAt: new Date(now).toISOString(), site: got.site, from: got.from, to: got.to, summary: summarise(got.rows, got.pages, got.totals) }, opts.stateFile);
     return { ok: true };
   } catch (err: any) {
     const error = String(err?.message || err).slice(0, 400);

@@ -33,8 +33,14 @@ async function json(res: Response, doing: string): Promise<any> {
   return body;
 }
 
-/** The last 28 days of results (Google is about three days behind), by page and search phrase. */
-export async function fetchSearchRows(account: ServiceAccount, host: string, opts: { send?: typeof fetch; now?: number } = {}): Promise<{ site: string; from: string; to: string; rows: SearchRow[] }> {
+export interface PageRow { page: string; clicks: number; impressions: number; position: number }
+export interface Totals { clicks: number; impressions: number }
+
+/**
+ * The last 28 days of results (Google is about three days behind). Google leaves rare search phrases out of anything broken down by
+ * phrase, taking their views and presses with them, so the totals and the pages are asked for separately, without phrases.
+ */
+export async function fetchSearchRows(account: ServiceAccount, host: string, opts: { send?: typeof fetch; now?: number } = {}): Promise<{ site: string; from: string; to: string; rows: SearchRow[]; pages: PageRow[]; totals: Totals }> {
   const send = opts.send || fetch;
   const now = opts.now ?? Date.now();
   const iat = Math.floor(now / 1000);
@@ -56,14 +62,17 @@ export async function fetchSearchRows(account: ServiceAccount, host: string, opt
   const day = (back: number) => new Date(now - back * 864e5).toISOString().slice(0, 10);
   const from = day(30);
   const to = day(3);
-  const data = await json(await send(`${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
+  type ApiRow = { keys?: string[]; clicks: number; impressions: number; position: number };
+  const ask = async (dimensions: string[]) => ((await json(await send(`${API}/sites/${encodeURIComponent(site)}/searchAnalytics/query`, {
     method: "POST",
     headers: { ...auth, "Content-Type": "application/json" },
-    body: JSON.stringify({ startDate: from, endDate: to, dimensions: ["page", "query"], rowLimit: 5000 })
-  }), "reading the results");
-  const rows = ((data.rows || []) as { keys: string[]; clicks: number; impressions: number; position: number }[])
-    .map(r => ({ page: r.keys[0], query: r.keys[1], clicks: r.clicks, impressions: r.impressions, position: r.position }));
-  return { site, from, to, rows };
+    body: JSON.stringify({ startDate: from, endDate: to, dimensions, rowLimit: 5000 })
+  }), "reading the results")).rows || []) as ApiRow[];
+
+  const whole = (await ask([]))[0];
+  const pages = (await ask(["page"])).map(r => ({ page: r.keys![0], clicks: r.clicks, impressions: r.impressions, position: r.position }));
+  const rows = (await ask(["page", "query"])).map(r => ({ page: r.keys![0], query: r.keys![1], clicks: r.clicks, impressions: r.impressions, position: r.position }));
+  return { site, from, to, rows, pages, totals: { clicks: whole?.clicks || 0, impressions: whole?.impressions || 0 } };
 }
 
 export interface PageResult { path: string; clicks: number; impressions: number; position: number; query: string }
@@ -97,13 +106,17 @@ function group(rows: SearchRow[], key: (r: SearchRow) => string) {
   return [...m.entries()].map(([k, g]) => ({ key: k, clicks: g.clicks, impressions: g.impressions, position: g.impressions ? Math.round((g.weighted / g.impressions) * 10) / 10 : 0, query: g.top.query }));
 }
 
-export function summarise(rows: SearchRow[]): SearchSummary {
+export function summarise(rows: SearchRow[], pageRows?: PageRow[], totals?: Totals): SearchSummary {
   const pathOf = (url: string) => { try { return decodeURI(new URL(url).pathname).replace(/(.)\/$/, "$1"); } catch { return ""; } };
-  const pages: PageResult[] = group(rows.filter(r => pathOf(r.page)), r => pathOf(r.page)).map(({ key, ...g }) => ({ path: key, ...g }));
+  // each page's most seen phrase, where Google names one
+  const phrase = new Map(group(rows.filter(r => pathOf(r.page)), r => pathOf(r.page)).map(g => [g.key, g.query]));
+  // the page figures: from Google's own page list when we have it (the same page under two addresses is added up)
+  const source: SearchRow[] = pageRows ? pageRows.map(r => ({ ...r, query: "" })) : rows;
+  const pages: PageResult[] = group(source.filter(r => pathOf(r.page)), r => pathOf(r.page)).map(({ key, ...g }) => ({ path: key, ...g, query: phrase.get(key) || "" }));
   const seen = (a: PageResult, b: PageResult) => b.impressions - a.impressions || a.path.localeCompare(b.path);
   return {
-    clicks: pages.reduce((s, p) => s + p.clicks, 0),
-    impressions: pages.reduce((s, p) => s + p.impressions, 0),
+    clicks: totals ? totals.clicks : pages.reduce((s, p) => s + p.clicks, 0),
+    impressions: totals ? totals.impressions : pages.reduce((s, p) => s + p.impressions, 0),
     pages: pages.length,
     nearFirstPage: pages.filter(p => p.position >= 8 && p.position <= 20 && p.impressions >= NEAR_MIN_IMPRESSIONS).sort(seen).slice(0, 20),
     rarelyPressed: pages.filter(p => p.position < 8 && p.impressions >= RARE_MIN_IMPRESSIONS && p.clicks / p.impressions < 0.01).sort(seen).slice(0, 10),

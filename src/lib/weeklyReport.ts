@@ -91,7 +91,7 @@ export function weeklyReportHtml(r: WeeklyReport, origin: string, search?: Searc
     ${search ? `<h3>في بحث Google (${search.from} إلى ${search.to})</h3>
     <p>ظهر الموقع <strong>${search.impressions}</strong> مرة، وضُغط <strong>${search.clicks}</strong> مرة، عبر ${search.pages} صفحة.</p>
     ${search.topQueries.length ? `<p>أكثر ما بحث عنه الناس:</p><ol>${search.topQueries.slice(0, 7).map(q => `<li><bdi>${esc(q.query)}</bdi> — ظهور ${q.impressions}، الترتيب ${q.position}</li>`).join("")}</ol>` : ""}
-    ${search.nearFirstPage.length ? `<p>صفحات قريبة من الصفحة الأولى:</p><ul>${search.nearFirstPage.slice(0, 7).map(p => `<li><a href="${esc(origin)}${esc(encodeURI(p.path))}"><bdi>${esc(p.query)}</bdi></a> — الترتيب ${p.position}</li>`).join("")}</ul>` : ""}` : ""}
+    ${search.nearFirstPage.length ? `<p>صفحات قريبة من الصفحة الأولى:</p><ul>${search.nearFirstPage.slice(0, 7).map(p => `<li><a href="${esc(origin)}${esc(encodeURI(p.path))}"><bdi>${esc(p.query || p.path)}</bdi></a> — الترتيب ${p.position}</li>`).join("")}</ul>` : ""}` : ""}
     <h3>تحتاج تصحيحاً (${r.issues.length})</h3>
     ${r.issues.length ? `<ul style="padding-right:18px;">${issues}</ul>${r.issues.length > 15 ? `<p>و${r.issues.length - 15} غيرها في لوحة الإدارة، مركز السيو.</p>` : ""}<p style="color:#666;font-size:12px;">🔴 سعر خاطئ: يُستبعد من متوسطات الأسعار حتى يُصحَّح.</p>` : "<p>لا شيء يحتاج تصحيحاً.</p>"}
   </div>`;

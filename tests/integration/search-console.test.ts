@@ -32,11 +32,14 @@ afterAll(async () => {
   if (realAppUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = realAppUrl;
 });
 
-const google = (rows: unknown[], fail = false) => (async (url: string) => {
+type Row = { keys: string[]; clicks: number; impressions: number; position: number };
+const google = (rows: Row[], fail = false) => (async (url: string, init?: RequestInit) => {
   if (fail) return new Response(JSON.stringify({ error_description: "invalid grant" }), { status: 400 });
   if (url.includes("oauth2")) return new Response(JSON.stringify({ access_token: "t" }));
   if (url.endsWith("/sites")) return new Response(JSON.stringify({ siteEntry: [{ siteUrl: "sc-domain:neroufinder.com", permissionLevel: "siteRestrictedUser" }] }));
-  return new Response(JSON.stringify({ rows }));
+  const dims = (JSON.parse(String(init!.body)) as { dimensions: string[] }).dimensions;
+  if (dims.length === 0) return new Response(JSON.stringify({ rows: [{ clicks: 0, impressions: rows.reduce((s, r) => s + r.impressions, 0), position: 9 }] }));
+  return new Response(JSON.stringify({ rows: dims.length === 1 ? rows.map(r => ({ ...r, keys: [r.keys[0]] })) : rows }));
 }) as unknown as typeof fetch;
 
 describe("the Search Console connection", () => {
