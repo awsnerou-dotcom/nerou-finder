@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, Globe, RefreshCw, Search, Send, FileText, AlertTriangle, Copy } from "lucide-react";
 import { Button } from "./ui/Button.js";
 import { Spinner } from "./ui/Spinner.js";
+import WeeklyPanel from "./WeeklyPanel.js";
 
 interface Overview {
   origin: string;
@@ -88,6 +89,8 @@ export default function SeoCenter({ isRtl }: { isRtl: boolean }) {
         {kpi(t("Addresses in the sitemap", "روابط في خريطة الموقع"), String(data.sitemapUrls))}
         {kpi(t("Listings that need work", "إعلانات تحتاج تحسينًا"), String(data.listingsWithIssues), data.listingsWithIssues > 0)}
       </div>
+
+      <WeeklyPanel isRtl={isRtl} />
 
       <section className={`${card} p-4 space-y-3`}>
         <h4 className="font-bold text-ink flex items-center gap-2"><Globe size={14} className="text-gold" />{t("Tell the search engines", "أخبر محركات البحث")}</h4>

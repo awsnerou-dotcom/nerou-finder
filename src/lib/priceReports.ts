@@ -6,6 +6,7 @@
 
 import { ListingStatus, VerificationStatus } from "../types.js";
 import type { LocationItem, Property } from "../types.js";
+import { priceProblem } from "./dataGuard.js";
 import { dealOf } from "./marketComparison.js";
 import type { Deal } from "./marketComparison.js";
 import { monthlyPrice } from "./priceCheck.js";
@@ -105,6 +106,7 @@ function makeReport(deal: Deal, list: Property[], base: { scope: "area" | "count
 export function buildPriceReports(properties: Property[], locations: LocationItem[] = []): PriceReport[] {
   const live = properties.filter(p =>
     p.listingStatus === ListingStatus.PUBLISHED && p.verificationStatus === VerificationStatus.APPROVED && p.price > 0 && dealOf(p.transactionType) !== null
+    && !priceProblem(p) // a price that cannot be right must not move an average
   );
   const out: PriceReport[] = [];
   for (const deal of ["RENT", "SALE"] as Deal[]) {

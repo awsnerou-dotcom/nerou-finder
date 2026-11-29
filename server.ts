@@ -157,6 +157,8 @@ import type { Lookup } from "./src/lib/safeFetch.js";
 import { readImportContent, IMPORT_MAX_BYTES, IMPORT_MAX_IMAGES } from "./src/lib/listingImport.js";
 import { hasExpired, isCalendarDate } from "./src/lib/documentExpiry.js";
 import { priceBadgeSvg, profileBadgeSvg } from "./src/lib/badges.js";
+import { buildWeeklyReport, weeklyReportDue, weeklyReportHtml } from "./src/lib/weeklyReport.js";
+import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -10919,6 +10921,49 @@ export async function runIndexNowSweep(opts: { origin?: string; send?: typeof fe
   }
 }
 
+// ---- The owner's weekly report and the data guard (src/lib/weeklyReport.ts, dataGuard.ts) ----------------------
+
+function emailWeeklyReport(db: DatabaseState, to: { email: string; fullName: string }[], origin: string, now: number) {
+  const report = buildWeeklyReport(db, now);
+  for (const person of to) {
+    sendMockEmail(
+      person.email,
+      `[Nerou Finder] تقرير الأسبوع ${report.from} - ${report.to}`,
+      generateNotificationEmailHtml("تقرير الأسبوع", person.fullName, weeklyReportHtml(report, origin)),
+      "weekly_report"
+    );
+  }
+}
+
+/** Sends the report to every platform admin on Sunday morning, once. What was sent is remembered on the persistent disk, so a restart does not repeat it. */
+export function runWeeklyOwnerReport(now: number = Date.now(), opts: { stateFile?: string } = {}): number {
+  const stateFile = opts.stateFile || path.join(uploadsDir, ".weekly-report.json");
+  let lastSent: string | undefined;
+  try { lastSent = JSON.parse(fs.readFileSync(stateFile, "utf-8")).lastSent; } catch { /* never sent */ }
+  if (!weeklyReportDue(now, lastSent)) return 0;
+  // remembered first: if the mark cannot be saved, send nothing rather than the same report every hour
+  fs.writeFileSync(stateFile, JSON.stringify({ lastSent: qatarDate(now) }));
+  const db = readDb();
+  const admins = platformAdmins(db);
+  emailWeeklyReport(db, admins, process.env.APP_URL || "https://neroufinder.com", now);
+  return admins.length;
+}
+
+app.get("/api/admin/data-guard", (_req, res) => {
+  const report = buildWeeklyReport(readDb());
+  res.json({ ...report, issues: report.issues.map(i => ({ ...i, text: ISSUE_TEXT[i.code] })) });
+});
+
+// "Send it to me now": goes only to the admin who asked.
+app.post("/api/admin/weekly-report/send", (req, res) => {
+  const actor = getAuditActor(req);
+  const db = readDb();
+  const me = platformAdmins(db).find(u => u.id === actor.id);
+  if (!me) return res.status(403).json({ error: "Forbidden: insufficient permissions." });
+  emailWeeklyReport(db, [me], process.env.APP_URL || requestOrigin(req), Date.now());
+  res.json({ sentTo: me.email });
+});
+
 // Tell Bing, Yandex and the other IndexNow engines about every public URL we have.
 app.post("/api/admin/seo/indexnow", async (req, res) => {
   const db = readDb();
@@ -11343,6 +11388,7 @@ async function startServer() {
   const crmSweep = () => {
     try { runCrmReminders(); } catch (err) { console.error("CRM reminder sweep failed:", err); }
     try { runProspectReminders(); } catch (err) { console.error("Prospect reminder sweep failed:", err); }
+    try { runWeeklyOwnerReport(); } catch (err) { console.error("Weekly owner report failed:", err); }
   };
   setTimeout(crmSweep, 2 * 60 * 1000);
   setInterval(crmSweep, 60 * 60 * 1000);

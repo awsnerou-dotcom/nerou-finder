@@ -10,6 +10,7 @@
 
 import type { LocationItem, Property } from "../types.js";
 import { findKnownArea, tidyAreaName } from "./areaNames.js";
+import { priceProblem } from "./dataGuard.js"; // each uses the other only inside functions
 
 export type Lang = "en" | "ar";
 
@@ -260,7 +261,7 @@ export interface LandingText {
 
 function priceSummary(listings: Property[], tx: Tx) {
   const prices = listings
-    .filter(p => typeof p.price === "number" && p.price > 0 && (p.currency || "QAR") === "QAR" && (tx === "sale" || !p.rentalPeriod || p.rentalPeriod === "MONTHLY"))
+    .filter(p => typeof p.price === "number" && p.price > 0 && (p.currency || "QAR") === "QAR" && (tx === "sale" || !p.rentalPeriod || p.rentalPeriod === "MONTHLY") && !priceProblem(p))
     .map(p => p.price);
   if (prices.length === 0) return null;
   return { min: Math.min(...prices), max: Math.max(...prices), avg: prices.reduce((a, b) => a + b, 0) / prices.length, n: prices.length };
