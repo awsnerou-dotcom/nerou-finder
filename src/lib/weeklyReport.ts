@@ -6,6 +6,7 @@ import type { Lead, Property, User } from "../types.js";
 import { qatarDate, qatarHour, addDaysToDate } from "./crm.js";
 import { ISSUE_TEXT, findDataIssues } from "./dataGuard.js";
 import type { DataIssue } from "./dataGuard.js";
+import type { SearchSummary } from "./searchConsole.js";
 import { isPublishedListing } from "./seo.js";
 
 export interface Compared { now: number; before: number }
@@ -73,8 +74,8 @@ export function weeklyReportDue(now: number, lastSent: string | undefined): bool
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** The body of the email, in Arabic, ready for the platform's email frame. */
-export function weeklyReportHtml(r: WeeklyReport, origin: string): string {
+/** The body of the email, in Arabic, ready for the platform's email frame. `search` is added when Google is connected. */
+export function weeklyReportHtml(r: WeeklyReport, origin: string, search?: SearchSummary & { from: string; to: string }): string {
   const cell = "padding:8px 6px;border-bottom:1px solid #eee;";
   const arrow = (c: Compared) => (c.now > c.before ? `▲ ${c.now - c.before}` : c.now < c.before ? `▼ ${c.before - c.now}` : "=");
   const row = (label: string, c: Compared) => `<tr><td style="${cell}">${label}</td><td style="${cell}"><strong>${c.now}</strong></td><td style="${cell}color:#666;">${c.before}</td><td style="${cell}">${arrow(c)}</td></tr>`;
@@ -87,6 +88,10 @@ export function weeklyReportHtml(r: WeeklyReport, origin: string): string {
       ${row("عقارات جديدة", r.newListings)}${row("مشاهدات العقارات", r.views)}${row("ضغطات اتصال", r.calls)}${row("ضغطات واتساب", r.whatsapp)}${row("استفسارات", r.inquiries)}${row("تسجيلات جديدة", r.signups)}${row("ناشرون نشطون", r.activeAgents)}
     </table>
     ${r.topListings.length ? `<h3>الأكثر مشاهدة</h3><ol>${r.topListings.map(t => `<li>${link(t.id, t.title)} — ${t.views}</li>`).join("")}</ol>` : ""}
+    ${search ? `<h3>في بحث Google (${search.from} إلى ${search.to})</h3>
+    <p>ظهر الموقع <strong>${search.impressions}</strong> مرة، وضُغط <strong>${search.clicks}</strong> مرة، عبر ${search.pages} صفحة.</p>
+    ${search.topQueries.length ? `<p>أكثر ما بحث عنه الناس:</p><ol>${search.topQueries.slice(0, 7).map(q => `<li><bdi>${esc(q.query)}</bdi> — ظهور ${q.impressions}، الترتيب ${q.position}</li>`).join("")}</ol>` : ""}
+    ${search.nearFirstPage.length ? `<p>صفحات قريبة من الصفحة الأولى:</p><ul>${search.nearFirstPage.slice(0, 7).map(p => `<li><a href="${esc(origin)}${esc(encodeURI(p.path))}"><bdi>${esc(p.query)}</bdi></a> — الترتيب ${p.position}</li>`).join("")}</ul>` : ""}` : ""}
     <h3>تحتاج تصحيحاً (${r.issues.length})</h3>
     ${r.issues.length ? `<ul style="padding-right:18px;">${issues}</ul>${r.issues.length > 15 ? `<p>و${r.issues.length - 15} غيرها في لوحة الإدارة، مركز السيو.</p>` : ""}<p style="color:#666;font-size:12px;">🔴 سعر خاطئ: يُستبعد من متوسطات الأسعار حتى يُصحَّح.</p>` : "<p>لا شيء يحتاج تصحيحاً.</p>"}
   </div>`;

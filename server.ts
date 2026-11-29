@@ -159,6 +159,8 @@ import { hasExpired, isCalendarDate } from "./src/lib/documentExpiry.js";
 import { priceBadgeSvg, profileBadgeSvg } from "./src/lib/badges.js";
 import { buildWeeklyReport, weeklyReportDue, weeklyReportHtml } from "./src/lib/weeklyReport.js";
 import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
+import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
+import type { SearchSummary } from "./src/lib/searchConsole.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -10285,11 +10287,91 @@ function seoShell(): string | null {
 /** The most useful landing pages (most listings first), as plain links with labels. */
 function seoPopularSearches(db: DatabaseState, lang: SeoLang, limit = 12) {
   const all = buildLandingPages(db.properties);
-  return all
+  const popular = all
     .filter(l => l.indexable)
     .sort((a, b) => b.listings.length - a.listings.length || specificityOf(a) - specificityOf(b))
     .slice(0, limit)
     .map(l => ({ path: l.path, label: landingLabel(l, lang, db.locations) }));
+  return withBoosted(db, lang, popular, 4).slice(0, limit);
+}
+
+// ---- Google Search Console (src/lib/searchConsole.ts): pages close to the first page of results get more links ----
+
+interface SearchConsoleState { fetchedAt?: string; site?: string; from?: string; to?: string; error?: string; boostOff?: boolean; summary?: SearchSummary }
+
+let searchConsoleCache: SearchConsoleState | null = null;
+const searchConsoleFile = () => path.join(uploadsDir, ".search-console.json");
+
+function searchConsoleState(): SearchConsoleState {
+  if (!searchConsoleCache) {
+    try { searchConsoleCache = JSON.parse(fs.readFileSync(searchConsoleFile(), "utf-8")) as SearchConsoleState; } catch { searchConsoleCache = {}; }
+  }
+  return searchConsoleCache;
+}
+
+function saveSearchConsole(state: SearchConsoleState, stateFile = searchConsoleFile()) {
+  searchConsoleCache = state;
+  try { fs.writeFileSync(stateFile, JSON.stringify(state)); } catch (err) { console.error("Could not save the Search Console results:", err); }
+}
+
+/** Asks Google for the latest results and keeps them. A failure keeps the previous results and records why. Never throws. */
+export async function refreshSearchConsole(opts: { send?: typeof fetch; now?: number; stateFile?: string; account?: string } = {}): Promise<{ ok: boolean; error?: string }> {
+  const account = parseServiceAccount(opts.account ?? process.env.GSC_SERVICE_ACCOUNT_JSON);
+  if (!account) return { ok: false, error: "not configured" };
+  const now = opts.now ?? Date.now();
+  try {
+    const host = new URL(process.env.APP_URL || "https://neroufinder.com").host;
+    const got = await fetchSearchRows(account, host, { send: opts.send, now });
+    saveSearchConsole({ boostOff: searchConsoleState().boostOff, fetchedAt: new Date(now).toISOString(), site: got.site, from: got.from, to: got.to, summary: summarise(got.rows) }, opts.stateFile);
+    return { ok: true };
+  } catch (err: any) {
+    const error = String(err?.message || err).slice(0, 400);
+    console.error("Search Console refresh failed:", error);
+    saveSearchConsole({ ...searchConsoleState(), error }, opts.stateFile);
+    return { ok: false, error };
+  }
+}
+
+/** A page's name for a link to it, or null if it is not a page we would link to (gone, not indexed, unknown). */
+function pageLabel(db: DatabaseState, pagePath: string, lang: SeoLang, built: { landings?: Landing[]; reports?: PriceReport[] }): string | null {
+  if (parseLandingPath(pagePath)) {
+    const l = (built.landings ??= buildLandingPages(db.properties)).find(x => x.indexable && x.path === pagePath);
+    return l ? landingLabel(l, lang, db.locations) : null;
+  }
+  const wanted = parseReportPath(pagePath);
+  if (wanted) {
+    const r = findReport(built.reports ??= buildPriceReports(db.properties, db.locations), wanted.deal, wanted.slug);
+    return r ? reportText(r, lang, { year: new Date().getFullYear() }).h1 : null;
+  }
+  const guide = parseGuidePath(pagePath);
+  if (guide) return guide.kind === "hub" ? hubText(lang).h1 : guideText(guide.guide, lang).title;
+  const calc = calcByPath(pagePath);
+  if (calc) return calcPick(calc.h1, lang);
+  const id = /^\/properties\/([^/]+)$/.exec(pagePath)?.[1];
+  const listing = id ? db.properties.find(p => p.id === id && isPublishedListing(p)) : undefined;
+  return listing ? listingTitle(listing, lang, db.locations) : null;
+}
+
+/** The pages in this language that Google places just off its first page, as links. Empty when switched off or unknown. */
+function boostedLinks(db: DatabaseState, lang: SeoLang, exclude = "", limit = 3): { path: string; label: string }[] {
+  const state = searchConsoleState();
+  if (state.boostOff || !state.summary) return [];
+  const out: { path: string; label: string }[] = [];
+  const built: { landings?: Landing[]; reports?: PriceReport[] } = {};
+  for (const page of state.summary.nearFirstPage) {
+    const { lang: pageLang, path: plain } = stripLang(page.path);
+    if (pageLang !== lang || plain === exclude || plain === "/") continue;
+    const label = pageLabel(db, plain, lang, built);
+    if (label) out.push({ path: plain, label });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/** A list of links with the boosted pages put first (once each). */
+function withBoosted(db: DatabaseState, lang: SeoLang, links: { path: string; label: string }[], limit: number, exclude = "") {
+  const first = boostedLinks(db, lang, exclude, limit);
+  return [...first, ...links.filter(l => !first.some(f => f.path === l.path))];
 }
 const specificityOf = (l: Landing) => (l.spec.area ? 2 : 0) + (l.spec.type ? 1 : 0);
 
@@ -10304,7 +10386,7 @@ function landingParts(db: DatabaseState, landing: Landing, lang: SeoLang) {
   const areaName = landing.spec.area && district ? areaNameFor(district, db.locations) : undefined;
   const guide = seoAreaGuideFor(landing.spec.area);
   const text = landingText(landing, { lang, areaName, areaGuide: guide ? { slug: guide.slug, overview: guide.overview, overviewAr: guide.overviewAr } : undefined });
-  const related = relatedLandings(all, landing).map(l => ({ path: l.path, label: landingLabel(l, lang, db.locations) }));
+  const related = withBoosted(db, lang, relatedLandings(all, landing).map(l => ({ path: l.path, label: landingLabel(l, lang, db.locations) })), 3, landing.path);
   return { text, related, guide };
 }
 
@@ -10352,6 +10434,7 @@ export function renderReportPage(db: DatabaseState, reports: PriceReport[], repo
     if (guide) links.push({ path: `/areas/${guide.slug}`, label: lang === "ar" ? guide.titleAr : guide.title });
   }
   links.push({ path: "/property-valuation", label: SEO_PAGES["/property-valuation"][lang].h1 });
+  for (const b of boostedLinks(db, lang, path)) if (![...links, ...related].some(l => l.path === b.path)) links.push(b);
 
   let html = applyHead(shell, {
     lang, title: text.title, description: text.description, canonical: url, alternates,
@@ -10925,11 +11008,12 @@ export async function runIndexNowSweep(opts: { origin?: string; send?: typeof fe
 
 function emailWeeklyReport(db: DatabaseState, to: { email: string; fullName: string }[], origin: string, now: number) {
   const report = buildWeeklyReport(db, now);
+  const search = searchConsoleState();
   for (const person of to) {
     sendMockEmail(
       person.email,
       `[Nerou Finder] تقرير الأسبوع ${report.from} - ${report.to}`,
-      generateNotificationEmailHtml("تقرير الأسبوع", person.fullName, weeklyReportHtml(report, origin)),
+      generateNotificationEmailHtml("تقرير الأسبوع", person.fullName, weeklyReportHtml(report, origin, search.summary && { ...search.summary, from: search.from || "", to: search.to || "" })),
       "weekly_report"
     );
   }
@@ -10962,6 +11046,36 @@ app.post("/api/admin/weekly-report/send", (req, res) => {
   if (!me) return res.status(403).json({ error: "Forbidden: insufficient permissions." });
   emailWeeklyReport(db, [me], process.env.APP_URL || requestOrigin(req), Date.now());
   res.json({ sentTo: me.email });
+});
+
+function searchConsoleView(db: DatabaseState) {
+  const account = parseServiceAccount(process.env.GSC_SERVICE_ACCOUNT_JSON);
+  const state = searchConsoleState();
+  return {
+    configured: !!account,
+    // the address the owner must add in Search Console; the key itself never leaves the server
+    accountEmail: account?.email || null,
+    keyUnreadable: !account && !!process.env.GSC_SERVICE_ACCOUNT_JSON,
+    ...state,
+    boosted: [...boostedLinks(db, "en", "", 8), ...boostedLinks(db, "ar", "", 8).map(l => ({ ...l, path: withLang(l.path, "ar") }))]
+  };
+}
+
+app.get("/api/admin/search-console", (_req, res) => { res.json(searchConsoleView(readDb())); });
+
+app.post("/api/admin/search-console/refresh", async (req, res) => {
+  await refreshSearchConsole();
+  const actor = getAuditActor(req);
+  logAudit(actor.id, actor.name, actor.role, "SEO_SEARCH_CONSOLE_REFRESH", "search-console", "Seo", {});
+  res.json(searchConsoleView(readDb()));
+});
+
+app.post("/api/admin/search-console/boost", (req, res) => {
+  if (typeof req.body?.on !== "boolean") return res.status(400).json({ error: "Say whether it is on or off." });
+  saveSearchConsole({ ...searchConsoleState(), boostOff: !req.body.on });
+  const actor = getAuditActor(req);
+  logAudit(actor.id, actor.name, actor.role, "SEO_SEARCH_CONSOLE_BOOST", "search-console", "Seo", { on: req.body.on });
+  res.json(searchConsoleView(readDb()));
 });
 
 // Tell Bing, Yandex and the other IndexNow engines about every public URL we have.
@@ -11392,6 +11506,14 @@ async function startServer() {
   };
   setTimeout(crmSweep, 2 * 60 * 1000);
   setInterval(crmSweep, 60 * 60 * 1000);
+
+  // Google Search Console results, once a day when the owner has connected it (Google's figures change daily).
+  const searchSweep = () => {
+    const last = Date.parse(searchConsoleState().fetchedAt || "");
+    if (!(Date.now() - last < 20 * 3600_000)) void refreshSearchConsole();
+  };
+  setTimeout(searchSweep, 5 * 60 * 1000);
+  setInterval(searchSweep, 6 * 60 * 60 * 1000);
 
   // Verification document expiry sweep: flags EXPIRED docs and sends 30/7-day reminder emails.
   checkDocumentExpiryAndReminders();
