@@ -86,9 +86,10 @@ import DocumentViewer from "./DocumentViewer.js";
 import ProspectPipeline from "./ProspectPipeline.js";
 import SeoCenter from "./SeoCenter.js";
 import ShowcaseAdmin from "./ShowcaseAdmin.js";
-import ApplicantCard from "./ApplicantCard.js";
 import type { SubscriptionForm } from "./ApplicantCard.js";
-import { buildApplicantCards, matchesApplicantSearch } from "../lib/applicants.js";
+import { buildApplicantCards } from "../lib/applicants.js";
+import ApplicationsDesk from "./ApplicationsDesk.js";
+import { isAdminTurn } from "../lib/applicationsDesk.js";
 import type { ApplicantCardData } from "../lib/applicants.js";
 
 interface ControlCenterProps {
@@ -116,7 +117,6 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
     | "reviews"
     | "locations"
     | "ad_billing"
-    | "applications"
     | "listings"
     | "users"
     | "viewing_requests"
@@ -262,15 +262,8 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
   const [subActivationMethod, setSubActivationMethod] = useState<"MANUAL" | "BANK_TRANSFER" | "INVOICE" | "OTHER">("MANUAL");
 
   // New Applications (FIX3 onboarding pipeline) - inline "Confirm Payment" form state
-  const [confirmingAppId, setConfirmingAppId] = useState<string>("");
   // Verifications screen: one card per client, a search box, and the document being viewed.
-  const [applicantSearch, setApplicantSearch] = useState("");
-  const [applicantFilter, setApplicantFilter] = useState<"all" | "needs">("all");
   const [viewingDoc, setViewingDoc] = useState<{ id: string; title: string } | null>(null);
-  const [appPlanId, setAppPlanId] = useState<string>("");
-  const [appExpiryDate, setAppExpiryDate] = useState<string>("");
-  const [appActivationMethod, setAppActivationMethod] = useState<"MANUAL" | "BANK_TRANSFER" | "INVOICE" | "OTHER">("MANUAL");
-  const [appNotes, setAppNotes] = useState<string>("");
 
   // Legal CMS edit states
   const [selectedLegalDoc, setSelectedLegalDoc] = useState<LegalDocument | null>(null);
@@ -1333,83 +1326,43 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
     }
   };
 
-  // New Applications pipeline (FIX3): move a PENDING_APPROVAL applicant to AWAITING_PAYMENT.
-  const handleMoveToAwaitingPayment = async (userId: string) => {
+  // Applications screen: move an applicant to another step (they are emailed about it).
+  const handleSetApplicationStatus = async (userId: string, status: ApplicationStatus) => {
     try {
       const token = localStorage.getItem("token") || "";
       const res = await fetch(`/api/admin/users/${userId}/application-status`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({ status: "AWAITING_PAYMENT" })
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ status })
       });
       if (res.ok) {
-        showToast(isRtl ? "تم نقل الطلب إلى انتظار الدفع." : "Application moved to Awaiting Payment.");
+        showToast(isRtl ? "تم تحديث مرحلة الطلب." : "Application step updated.");
         fetchControlContext();
         onRefreshAll();
       } else {
-        const d = await res.json();
-        showToast(d.error || "Failed to update application status.");
+        const d = await res.json().catch(() => ({}));
+        showToast(d.error || (isRtl ? "تعذر تحديث الطلب." : "Failed to update the application."));
       }
     } catch (err) {
       console.error(err);
-      showToast("Failed to update application status.");
+      showToast(isRtl ? "تعذر تحديث الطلب." : "Failed to update the application.");
     }
   };
 
-  // New Applications pipeline (FIX3): confirm subscription payment for an AWAITING_PAYMENT
-  // applicant - routes to the Organization endpoint if they have an org (AGENCY_ADMIN /
-  // DEVELOPER_ADMIN), or the User endpoint if not (INDEPENDENT_AGENT).
-  const handleConfirmApplicationPayment = async (app: User) => {
-    if (!appPlanId || !appExpiryDate) {
-      showToast(isRtl ? "يرجى اختيار الخطة وتاريخ الانتهاء." : "Please select a plan and expiry date.");
-      return;
-    }
+  const handleRemindApplicant = async (userId: string, message: string): Promise<{ ok: boolean; text: string }> => {
     try {
       const token = localStorage.getItem("token") || "";
-      const endpoint = app.orgId
-        ? "/api/admin/organizations/subscription"
-        : `/api/admin/users/${app.id}/subscription`;
-      const payload: any = {
-        planId: appPlanId,
-        startDate: new Date().toISOString().split("T")[0],
-        expiryDate: appExpiryDate,
-        status: "ACTIVE",
-        notes: appNotes,
-        activationMethod: appActivationMethod,
-        actorId: currentUser.id,
-        actorName: currentUser.fullName,
-        actorRole: "PLATFORM_ADMIN"
-      };
-      if (app.orgId) payload.orgId = app.orgId;
-
-      const res = await fetch(endpoint, {
+      const res = await fetch(`/api/admin/users/${userId}/remind`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ message })
       });
-
-      if (res.ok) {
-        showToast(isRtl ? "تم تأكيد الدفع وتفعيل الاشتراك بنجاح!" : "Payment confirmed and subscription activated!");
-        setConfirmingAppId("");
-        setAppPlanId("");
-        setAppExpiryDate("");
-        setAppNotes("");
-        setAppActivationMethod("MANUAL");
-        fetchControlContext();
-        onRefreshAll();
-      } else {
-        const d = await res.json();
-        showToast(d.error || "Failed to confirm subscription payment.");
-      }
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) return { ok: true, text: isRtl ? `أُرسل الإيميل إلى ${d.sentTo}.` : `Email sent to ${d.sentTo}.` };
+      return { ok: false, text: d.error || (isRtl ? "تعذر الإرسال." : "Could not send it.") };
     } catch (err) {
       console.error(err);
-      showToast("Failed to confirm subscription payment.");
+      return { ok: false, text: isRtl ? "تعذر الإرسال." : "Could not send it." };
     }
   };
 
@@ -1512,9 +1465,7 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
     const q = listingSearch.trim().toLowerCase();
     return p.title?.toLowerCase().includes(q) || p.listingId?.toLowerCase().includes(q) || p.city?.toLowerCase().includes(q);
   });
-  const pendingOrgs = organizations.filter(o => o.verificationStatus === VerificationStatus.PENDING);
   const pendingCampaigns = campaigns.filter(c => c.status === "PENDING_REVIEW");
-  const pendingDocuments = verificationDocs.filter(d => d.status === "PENDING");
   // FIX3: onboarding pipeline applicants - undefined applicationStatus means grandfathered/active,
   // so it must never show up here; only users explicitly sitting at a non-ACTIVE status do.
   const pendingApplications = users.filter(u => u.applicationStatus && u.applicationStatus !== ApplicationStatus.ACTIVE);
@@ -1522,8 +1473,6 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
   // One card per applicant (an agent, or an agency/developer): their details, every document they
   // sent, and where their application stands.
   const applicantCards = buildApplicantCards(verificationDocs as any, users, organizations);
-  const visibleApplicantCards = applicantCards.filter(c =>
-    matchesApplicantSearch(c, applicantSearch) && (applicantFilter === "all" || c.needsAction));
 
   // Real MRR: only ACTIVE-subscription orgs, priced from the actual SubscriptionPlan record
   // rather than a hardcoded per-plan-id price map.
@@ -1675,13 +1624,8 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
       tabs: [
         {
           id: "verifications",
-          label: { en: "Verifications Queue", ar: "طلبات التوثيق" },
-          badge: pendingOrgs.length + pendingDocuments.length
-        },
-        {
-          id: "applications",
-          label: { en: "New Applications", ar: "طلبات الانضمام الجديدة" },
-          badge: pendingApplications.length
+          label: { en: "Applications & Verification", ar: "الطلبات والتوثيق" },
+          badge: applicantCards.filter(isAdminTurn).length
         }
       ]
     },
@@ -1990,27 +1934,16 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
                   <Zap size={14} className="text-gold" />
                   <span>{isRtl ? "إجراءات سريعة" : "Quick Actions"}</span>
                 </h4>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveSubTab("applications" as any)}
-                    className="flex items-center gap-2 p-3 bg-canvas hover:bg-surface-2 border border-border rounded-lg text-left cursor-pointer transition-colors"
-                  >
-                    <ClipboardList size={16} className="text-gold shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold text-ink">{isRtl ? "الطلبات المعلقة" : "Pending Applications"}</span>
-                      <span className="block text-[10px] text-ink-muted">{pendingApplications.length} {isRtl ? "بانتظار المراجعة" : "awaiting review"}</span>
-                    </span>
-                  </button>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   <button
                     type="button"
                     onClick={() => setActiveSubTab("verifications" as any)}
-                    className="flex items-center gap-2 p-3 bg-canvas hover:bg-surface-2 border border-border rounded-lg text-left cursor-pointer transition-colors"
+                    className="md:col-span-1 col-span-2 flex items-center gap-2 p-3 bg-canvas hover:bg-surface-2 border border-border rounded-lg text-left cursor-pointer transition-colors"
                   >
-                    <FileText size={16} className="text-gold shrink-0" />
+                    <ClipboardList size={16} className="text-gold shrink-0" />
                     <span className="min-w-0">
-                      <span className="block text-xs font-bold text-ink">{isRtl ? "مستندات التوثيق" : "Verification Documents"}</span>
-                      <span className="block text-[10px] text-ink-muted">{pendingDocuments.length} {isRtl ? "بانتظار المراجعة" : "awaiting review"}</span>
+                      <span className="block text-xs font-bold text-ink">{isRtl ? "الطلبات والتوثيق" : "Applications & Verification"}</span>
+                      <span className="block text-[10px] text-ink-muted">{applicantCards.filter(isAdminTurn).length} {isRtl ? "بانتظارك" : "waiting for you"}</span>
                     </span>
                   </button>
                   <button
@@ -2561,238 +2494,24 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
             </div>
           )}
 
-          {/* VERIFICATIONS SUB-TAB */}
+          {/* APPLICATIONS AND VERIFICATION (one screen) */}
           {activeSubTab === "verifications" && (
-            <div className="space-y-6 text-xs">
-              {/* Organization queue */}
-              <div className="bg-surface rounded-xl border border-border overflow-hidden">
-                <div className="p-4 bg-ink-inverse border-b border-border">
-                  <h4 className="font-serif text-sm font-semibold text-ink">{isRtl ? "توثيق شركات التطوير والمكاتب العقارية" : "Pending Tenant Organization Approvals"}</h4>
-                </div>
-                <div className="divide-y divide-surface-2">
-                  {pendingOrgs.length === 0 ? (
-                    <p className="p-6 text-center text-ink-muted">{isRtl ? "كل الشركات والمطورين موثقين." : "All agencies and developers verify status verified."}</p>
-                  ) : (
-                    pendingOrgs.map(org => (
-                      <div key={org.id} className="p-4 flex justify-between items-center">
-                        <div>
-                          <p className="font-bold text-ink">{org.name}</p>
-                          <p className="text-ink-muted">{org.email} | Type: {org.type}</p>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleVerifyOrg(org.id, VerificationStatus.APPROVED)}
-                            className="px-3 py-1 bg-emerald-600 text-white rounded font-semibold cursor-pointer"
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => handleVerifyOrg(org.id, VerificationStatus.REJECTED)}
-                            className="px-3 py-1 bg-red-600 text-white rounded font-semibold cursor-pointer"
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Per-document verification review (FIX 1: Document Verification System) */}
-              <div className="bg-surface rounded-xl border border-border overflow-hidden">
-                <div className="p-4 bg-ink-inverse border-b border-border">
-                  <h4 className="font-serif text-sm font-semibold text-ink">
-                    {isRtl ? "مراجعة مستندات التوثيق" : "Document Verification Review"}
-                  </h4>
-                  <p className="text-[10px] text-ink-muted mt-0.5">
-                    {isRtl
-                      ? "يصبح الحساب موثقًا بالكامل فقط عند اعتماد جميع المستندات المطلوبة."
-                      : "An account becomes fully VERIFIED only once every required document for its role is APPROVED."}
-                  </p>
-                </div>
-                <div className="p-4 space-y-4 bg-canvas">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <input
-                      type="text"
-                      value={applicantSearch}
-                      onChange={(e) => setApplicantSearch(e.target.value)}
-                      placeholder={isRtl ? "بحث بالاسم أو البريد أو الجوال" : "Search name, email or mobile"}
-                      className="px-3 py-1.5 bg-surface border border-border rounded-lg text-[11px] min-w-[220px] flex-1 max-w-sm"
-                    />
-                    {([["all", isRtl ? "الكل" : "All"], ["needs", isRtl ? "يحتاج مراجعة" : "Needs review"]] as const).map(([id, text]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => setApplicantFilter(id)}
-                        aria-pressed={applicantFilter === id}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${applicantFilter === id ? "bg-chrome text-white border-chrome" : "bg-surface text-ink border-border hover:bg-surface-2"}`}
-                      >
-                        {text}
-                      </button>
-                    ))}
-                    <span className="text-[10px] text-ink-muted ms-auto">{visibleApplicantCards.length} / {applicantCards.length}</span>
-                  </div>
-                  {visibleApplicantCards.length === 0 ? (
-                    <p className="p-8 text-center text-ink-muted">
-                      {applicantCards.length === 0
-                        ? (isRtl ? "لا توجد مستندات مقدمة بعد." : "No documents have been submitted yet.")
-                        : (isRtl ? "لا توجد نتائج مطابقة." : "No clients match.")}
-                    </p>
-                  ) : (
-                    visibleApplicantCards.map(card => (
-                      <ApplicantCard
-                        key={card.key}
-                        card={card}
-                        plans={plans}
-                        isRtl={isRtl}
-                        onViewDoc={(doc, title) => setViewingDoc({ id: doc.id, title })}
-                        onReviewDoc={handleReviewDocument}
-                        onMoveToAwaitingPayment={handleMoveToAwaitingPayment}
-                        onSaveSubscription={handleSaveApplicantSubscription}
-                        onVerifyOrg={handleVerifyOrg}
-                      />
-                    ))
-                  )}
-                  {viewingDoc && <DocumentViewer docId={viewingDoc.id} title={viewingDoc.title} isRtl={isRtl} onClose={() => setViewingDoc(null)} />}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* NEW APPLICATIONS SUB-TAB (FIX3: onboarding approval-gate pipeline) */}
-          {activeSubTab === "applications" && (
-            <div className="bg-surface rounded-xl border border-border overflow-hidden">
-              <div className="p-4 bg-ink-inverse border-b border-border flex items-center justify-between">
-                <h4 className="font-serif text-sm font-semibold text-ink">
-                  {isRtl ? "طلبات الانضمام الجديدة" : "New Applications Pipeline"}
-                </h4>
-                <span className="text-[10px] text-ink-muted">
-                  {pendingApplications.length} {isRtl ? "قيد المعالجة" : "in progress"}
-                </span>
-              </div>
-              {pendingApplications.length === 0 ? (
-                <p className="p-8 text-center text-ink-muted text-xs">
-                  {isRtl ? "لا توجد طلبات انضمام قيد الانتظار حالياً." : "No pending applications right now."}
-                </p>
-              ) : (
-                <div className="divide-y divide-surface-2 text-xs">
-                  {pendingApplications.map(app => {
-                    const appOrg = organizations.find(o => o.id === app.orgId);
-                    const effType = app.role === UserRole.AGENT ? getEffectiveAgentType(app) : undefined;
-                    const isConfirming = confirmingAppId === app.id;
-                    return (
-                      <div key={app.id} className="p-4 space-y-3">
-                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                          <div className="space-y-0.5">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-ink">{app.fullName}</span>
-                              <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-surface-2 text-ink-muted">
-                                {app.role}{effType ? ` / ${effType}` : ""}
-                              </span>
-                              <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700">
-                                {app.applicationStatus}
-                              </span>
-                            </div>
-                            <p className="text-ink-muted">{app.email}{appOrg ? ` • ${appOrg.name}` : ""}</p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {app.applicationStatus === ApplicationStatus.PENDING_APPROVAL && (
-                              <button
-                                onClick={() => handleMoveToAwaitingPayment(app.id)}
-                                className="px-3 py-1.5 bg-chrome hover:bg-gold hover:text-gold-ink text-white font-semibold rounded-lg cursor-pointer"
-                              >
-                                {isRtl ? "نقل إلى انتظار الدفع" : "Move to Awaiting Payment"}
-                              </button>
-                            )}
-                            {app.applicationStatus === ApplicationStatus.AWAITING_PAYMENT && (
-                              <button
-                                onClick={() => {
-                                  if (isConfirming) {
-                                    setConfirmingAppId("");
-                                    return;
-                                  }
-                                  setConfirmingAppId(app.id);
-                                  setAppPlanId((appOrg ? appOrg.subscriptionPlanId : app.subscriptionPlanId) || "");
-                                  setAppExpiryDate(new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().split("T")[0]);
-                                  setAppActivationMethod("MANUAL");
-                                  setAppNotes("");
-                                }}
-                                className="px-3 py-1.5 bg-surface hover:bg-surface-2 border border-border text-ink font-semibold rounded-lg cursor-pointer"
-                              >
-                                {isConfirming ? (isRtl ? "إغلاق النموذج" : "Close Form") : (isRtl ? "تأكيد الدفع" : "Confirm Payment")}
-                              </button>
-                            )}
-                            {(app.applicationStatus === ApplicationStatus.AWAITING_DOCUMENTS || app.applicationStatus === ApplicationStatus.UNDER_VERIFICATION) && (
-                              <span className="text-[10px] text-ink-muted italic">
-                                {isRtl ? "راجع المستندات من طابور التوثيق" : "Review documents in Verifications Queue"}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {isConfirming && app.applicationStatus === ApplicationStatus.AWAITING_PAYMENT && (
-                          <div className="bg-canvas border border-border rounded-lg p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[10px] font-bold text-ink-muted mb-1">{isRtl ? "الخطة" : "Plan"}</label>
-                              <select
-                                value={appPlanId}
-                                onChange={(e) => { setAppPlanId(e.target.value); setAppExpiryDate(defaultExpiryFor(e.target.value)); }}
-                                className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs"
-                              >
-                                <option value="">-- {isRtl ? "اختر خطة" : "Select Plan"} --</option>
-                                {plans.map(p => (
-                                  <option key={p.id} value={p.id}>{p.name} ({p.priceMonthly} QAR/mo)</option>
-                                ))}
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-ink-muted mb-1">{isRtl ? "تاريخ الانتهاء" : "Expiry Date"}</label>
-                              <input
-                                type="date"
-                                value={appExpiryDate}
-                                onChange={(e) => setAppExpiryDate(e.target.value)}
-                                className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-ink-muted mb-1">{isRtl ? "طريقة الدفع" : "Activation Method"}</label>
-                              <select
-                                value={appActivationMethod}
-                                onChange={(e) => setAppActivationMethod(e.target.value as any)}
-                                className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs"
-                              >
-                                <option value="MANUAL">MANUAL</option>
-                                <option value="BANK_TRANSFER">BANK_TRANSFER</option>
-                                <option value="INVOICE">INVOICE</option>
-                                <option value="OTHER">OTHER</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-ink-muted mb-1">{isRtl ? "ملاحظات" : "Notes"}</label>
-                              <input
-                                type="text"
-                                value={appNotes}
-                                onChange={(e) => setAppNotes(e.target.value)}
-                                className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-xs"
-                              />
-                            </div>
-                            <div className="md:col-span-2 flex justify-end">
-                              <button
-                                onClick={() => handleConfirmApplicationPayment(app)}
-                                className="px-4 py-2 bg-chrome hover:bg-gold hover:text-gold-ink text-white font-bold rounded-lg cursor-pointer"
-                              >
-                                {isRtl ? "تأكيد وتفعيل الاشتراك" : "Confirm & Activate Subscription"}
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <>
+              <ApplicationsDesk
+                cards={applicantCards}
+                plans={plans}
+                isRtl={isRtl}
+                onViewDoc={(doc, title) => setViewingDoc({ id: doc.id, title })}
+                onReviewDoc={handleReviewDocument}
+                onSetStatus={handleSetApplicationStatus}
+                onSaveSubscription={handleSaveApplicantSubscription}
+                onVerifyOrg={handleVerifyOrg}
+                onRemind={handleRemindApplicant}
+                onDelete={id => setPendingDelete({ type: "USER", id })}
+                onRefresh={async () => { await fetchControlContext(); onRefreshAll(); }}
+              />
+              {viewingDoc && <DocumentViewer docId={viewingDoc.id} title={viewingDoc.title} isRtl={isRtl} onClose={() => setViewingDoc(null)} />}
+            </>
           )}
 
           {/* LISTINGS SUB-TAB (FIX 3: after-the-fact moderation, replaces the old pre-publish approval queue) */}

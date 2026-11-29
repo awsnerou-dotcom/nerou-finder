@@ -83,6 +83,11 @@ export function buildApplicantCards(docs: ApplicantDoc[], users: User[], orgs: O
     ensure(context, u.role === UserRole.AGENT ? u.id : undefined, u.role === UserRole.AGENT ? undefined : orgId, { name: u.fullName, email: u.email });
   }
 
+  // A company still waiting to be verified is listed even when its people are active and it has sent nothing.
+  for (const o of orgs) {
+    if (o.verificationStatus === VerificationStatus.PENDING) ensure(String(o.type || "AGENCY"), undefined, o.id, { name: o.name, email: o.email });
+  }
+
   for (const card of cards.values()) {
     const app = card.user?.applicationStatus;
     card.needsAction =

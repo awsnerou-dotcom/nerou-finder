@@ -85,6 +85,7 @@ import {
   adminDocumentsReadyEmail,
   adminNewApplicationEmail,
   applicationStatusEmail,
+  reminderEmail,
   subscriptionActivatedEmail,
   subscriptionReminderEmail,
   verificationChangedEmail,
@@ -156,6 +157,7 @@ import { fetchPublic, UnsafeUrlError } from "./src/lib/safeFetch.js";
 import type { Lookup } from "./src/lib/safeFetch.js";
 import { readImportContent, IMPORT_MAX_BYTES, IMPORT_MAX_IMAGES } from "./src/lib/listingImport.js";
 import { hasExpired, isCalendarDate } from "./src/lib/documentExpiry.js";
+import { DOC_NAMES } from "./src/lib/applicationsDesk.js";
 import { priceBadgeSvg, profileBadgeSvg } from "./src/lib/badges.js";
 import { buildWeeklyReport, weeklyReportDue, weeklyReportHtml } from "./src/lib/weeklyReport.js";
 import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
@@ -6796,6 +6798,41 @@ app.patch("/api/admin/users/:id/application-status", (req, res) => {
   );
 
   res.json({ success: true, user: sanitizeUser(db.users[idx]) });
+});
+
+// "Remind" / "Send a message" on the applications screen: one email saying what is still needed from this applicant, plus the
+// admin's own words. The same reminder cannot be sent twice within ten minutes (a double press); a written message always can.
+const REMIND_GAP_MS = 10 * 60 * 1000;
+
+app.post("/api/admin/users/:id/remind", (req, res) => {
+  const actor = getAuditActor(req);
+  const db = readDb();
+  const user = db.users.find(u => u.id === req.params.id);
+  if (!user) return res.status(404).json({ error: "User not found." });
+  if (user.role === UserRole.PLATFORM_ADMIN || user.role === UserRole.SUPER_ADMIN) return res.status(400).json({ error: "This is a platform admin account." });
+  const message = typeof req.body?.message === "string" ? req.body.message.trim().slice(0, 1000) : "";
+
+  const context = getVerificationContextForUser(user);
+  const mine = context ? (db.verificationDocuments || []).filter(d => (context === "AGENT" ? d.userId === user.id : d.orgId === user.orgId)) : [];
+  const stillOnboarding = !!user.applicationStatus && user.applicationStatus !== ApplicationStatus.ACTIVE;
+  const owes = stillOnboarding && user.applicationStatus !== ApplicationStatus.PENDING_APPROVAL && user.applicationStatus !== ApplicationStatus.AWAITING_PAYMENT;
+  const name = (type: string) => DOC_NAMES[type] || { en: type.replace(/_/g, " "), ar: type.replace(/_/g, " ") };
+  const parts = reminderEmail({
+    awaitingPayment: user.applicationStatus === ApplicationStatus.AWAITING_PAYMENT,
+    missing: context && owes ? getRequiredDocumentTypes(context, user.isExpat).filter(t => !mine.some(d => d.documentType === t)).map(name) : [],
+    redo: mine.filter(d => d.status === DocumentStatus.REJECTED || d.status === DocumentStatus.EXPIRED).map(d => ({ ...name(d.documentType), reason: d.rejectionReason })),
+    message
+  });
+  if (!parts) return res.status(400).json({ error: "Nothing is missing from this account. Write a message to send." });
+  const last = Date.parse(user.lastAdminReminderAt || "");
+  if (!message && Date.now() - last < REMIND_GAP_MS) return res.status(429).json({ error: "A reminder was sent a few minutes ago." });
+
+  user.lastAdminReminderAt = new Date().toISOString();
+  notifyAccountUpdated(db, [user.id], "A message from Nerou Finder", message || "Something is still needed to complete your application. Check your email.");
+  writeDb(db);
+  sendOnboardingEmail(user.email, user.fullName, parts, "admin_reminder");
+  logAudit(actor.id, actor.name, actor.role, "REMIND_APPLICANT", user.id, "User", { withMessage: !!message });
+  res.json({ success: true, sentTo: user.email });
 });
 
 // Admin verification of Agents/Organizations

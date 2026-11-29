@@ -37,6 +37,10 @@ interface ModalProps {
 export function Modal({ open, onClose, title, size = "md", children, footer, isRtl, closeLabel }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  // kept in a ref: a screen that passes a new function on each render must not re-run the effect below, which moves
+  // the cursor to the first control (it would jump out of a box while someone is typing in it)
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -54,7 +58,7 @@ export function Modal({ open, onClose, title, size = "md", children, footer, isR
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key !== "Tab" || !panelRef.current) return;
@@ -78,7 +82,7 @@ export function Modal({ open, onClose, title, size = "md", children, footer, isR
       document.body.style.overflow = previousOverflow;
       previouslyFocused.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

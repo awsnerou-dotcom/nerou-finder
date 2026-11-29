@@ -204,6 +204,19 @@ export function adminNewApplicationEmail(o: { name: string; kind: ApplicantKind;
   };
 }
 
+/** An admin's reminder: what is still needed from the applicant, with the admin's own words if any. null when there is nothing to say. */
+export function reminderEmail(o: { awaitingPayment: boolean; missing: { en: string; ar: string }[]; redo: { en: string; ar: string; reason?: string }[]; message?: string }): EmailParts | null {
+  const parts: string[] = [];
+  if (o.awaitingPayment) parts.push(bi("Your plan is waiting for payment. Reply to this email or contact our team to complete it.", "باقتك بانتظار الدفع. رد على هذا الإيميل أو تواصل مع فريقنا لإتمامه."));
+  if (o.missing.length) parts.push(bi("Please sign in and upload these documents:", "يرجى تسجيل الدخول ورفع المستندات التالية:"), list(o.missing.map(d => ({ en: esc(d.en), ar: esc(d.ar) }))));
+  if (o.redo.length) parts.push(bi("These documents need a new copy:", "هذه المستندات تحتاج نسخة جديدة:"), list(o.redo.map(d => ({ en: `${esc(d.en)}${d.reason ? ` (${esc(d.reason)})` : ""}`, ar: `${esc(d.ar)}${d.reason ? ` (${esc(d.reason)})` : ""}` }))));
+  const own = (o.message || "").trim();
+  if (own) parts.push(`<p dir="auto" style="border-inline-start:3px solid #bf9b30;padding:6px 12px;">${esc(own).replace(/\r?\n/g, "<br/>")}</p>`);
+  if (parts.length === 0) return null;
+  const subject = o.awaitingPayment || o.missing.length || o.redo.length ? "A reminder about your application / تذكير بخصوص طلبك" : "A message about your account / رسالة بخصوص حسابك";
+  return { subject, title: subject, body: parts.join("") };
+}
+
 export function adminDocumentsReadyEmail(o: { name: string; kind: ApplicantKind; count: number }): EmailParts {
   return {
     subject: `Documents ready for review: ${o.name}`,

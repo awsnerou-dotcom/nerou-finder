@@ -208,6 +208,7 @@ export interface User {
   // OTP hash it doesn't need bcrypt. Cleared once used or superseded by a newer request.
   passwordResetToken?: string;
   passwordResetExpiresAt?: string;
+  lastAdminReminderAt?: string;
 }
 
 // Referral reward ladder: every this-many successful referrals grants the referring

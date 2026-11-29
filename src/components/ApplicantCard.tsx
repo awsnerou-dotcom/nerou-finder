@@ -25,6 +25,8 @@ interface Props {
   onMoveToAwaitingPayment: (userId: string) => void;
   onSaveSubscription: (card: ApplicantCardData, form: SubscriptionForm) => Promise<boolean>;
   onVerifyOrg: (orgId: string, status: VerificationStatus) => void;
+  /** open with the subscription form already showing ("confirm payment") */
+  startSubscriptionOpen?: boolean;
 }
 
 const pill = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold";
@@ -67,7 +69,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 
 // Everything about one applicant in a single card: who they are, their documents (view, approve,
 // reject with a reason), and every admin action that applies to them.
-export default function ApplicantCard({ card, plans, isRtl, onViewDoc, onReviewDoc, onMoveToAwaitingPayment, onSaveSubscription, onVerifyOrg }: Props) {
+export default function ApplicantCard({ card, plans, isRtl, onViewDoc, onReviewDoc, onMoveToAwaitingPayment, onSaveSubscription, onVerifyOrg, startSubscriptionOpen = false }: Props) {
   const t = (en: string, ar: string) => (isRtl ? ar : en);
   const { user, org, docs } = card;
   const isOrg = card.context !== "AGENT";
@@ -80,7 +82,7 @@ export default function ApplicantCard({ card, plans, isRtl, onViewDoc, onReviewD
 
   const [rejectingId, setRejectingId] = useState("");
   const [reason, setReason] = useState("");
-  const [subOpen, setSubOpen] = useState(false);
+  const [subOpen, setSubOpen] = useState(startSubscriptionOpen);
   const [saving, setSaving] = useState(false);
   const [newExpiry, setNewExpiry] = useState<Record<string, string>>({});
   const [form, setForm] = useState<SubscriptionForm>(() => ({
