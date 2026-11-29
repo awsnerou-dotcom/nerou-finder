@@ -9,6 +9,7 @@
 // rent-doha), in both languages, each with its own title, text and listings in the HTML itself.
 
 import type { LocationItem, Property } from "../types.js";
+import { findKnownArea, tidyAreaName } from "./areaNames.js";
 
 export type Lang = "en" | "ar";
 
@@ -50,6 +51,8 @@ export function slugify(s: string): string {
  * landing page and report, competing with each other for the same search. "Al" glued to the name is the same area as "Al" apart.
  */
 export function areaSlug(name: string): string {
+  const known = findKnownArea(name); // other spellings, and Arabic, of a place with one address
+  if (known) return known.slug;
   const s = slugify(name);
   const glued = /^al([a-z]{3,})$/.exec(s);
   return glued ? `al-${glued[1]}` : s;
@@ -99,10 +102,12 @@ export interface AreaName { slug: string; en: string; ar: string }
 export function areaNameFor(name: string, locations: LocationItem[] = []): AreaName {
   const key = name.trim().toLowerCase();
   const slug = areaSlug(name);
+  const known = findKnownArea(name);
+  if (known) return { slug, en: known.en, ar: known.ar };
   // the listed place by its exact name, else by the same slug ("Alwaab" is the listed "Al Waab")
   const loc = locations.find(l => l.name?.trim().toLowerCase() === key)
     || locations.find(l => l.type !== "COUNTRY" && l.type !== "MUNICIPALITY" && !!l.name && areaSlug(l.name) === slug);
-  return { slug, en: loc?.name?.trim() || name.trim(), ar: loc?.nameAr?.trim() || AR_FALLBACK[key] || name.trim() };
+  return { slug, en: loc?.name?.trim() || tidyAreaName(name), ar: loc?.nameAr?.trim() || AR_FALLBACK[key] || tidyAreaName(name) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -113,12 +118,25 @@ export interface LandingSpec {
   tx: Tx;
   type?: string; // TypeGroup.slug
   area?: string; // area slug
+  beds?: number; // bedrooms, only for the home types people search by size ("2 BHK apartments")
+}
+
+/** The types people search by number of bedrooms, and the sizes that get their own page. */
+export const BEDROOM_TYPES = ["apartments", "villas"];
+export const BEDROOM_COUNTS = [1, 2, 3, 4, 5, 6, 7];
+/** A page for one size exists only with this many listings: one listing is not a search result. */
+export const BEDROOM_MIN_LISTINGS = 2;
+
+/** How people in Qatar say the size: "2 BHK", «غرفتين وصالة». */
+export function bedroomPhrase(beds: number, lang: Lang): string {
+  if (lang === "en") return `${beds} BHK`;
+  return beds === 1 ? "غرفة وصالة" : beds === 2 ? "غرفتين وصالة" : `${beds} غرف وصالة`;
 }
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function landingPath(spec: LandingSpec): string {
-  return `/${spec.type || "properties"}-for-${spec.tx}-in-${spec.area || "qatar"}`;
+  return `/${spec.beds ? `${spec.beds}-bhk-` : ""}${spec.type || "properties"}-for-${spec.tx}-in-${spec.area || "qatar"}`;
 }
 
 /** "/ar/villas-for-sale-in-lusail" -> { lang: "ar", spec: {tx:"sale", type:"villas", area:"lusail"} } */
@@ -126,12 +144,16 @@ export function parseLandingPath(pathname: string): { lang: Lang; spec: LandingS
   const { lang, path } = stripLang(pathname.replace(/\/+$/, "") || "/");
   const m = path.match(/^\/([a-z0-9-]+?)-for-(rent|sale)-in-([a-z0-9-]+)$/);
   if (!m) return null;
-  const [, typeSlug, tx, areaSlug] = m;
+  const [, kind, tx, areaSlug] = m;
+  const sized = kind.match(/^(\d)-bhk-(.+)$/);
+  const beds = sized ? Number(sized[1]) : undefined;
+  const typeSlug = sized ? sized[2] : kind;
+  if (sized && (!BEDROOM_COUNTS.includes(beds!) || !BEDROOM_TYPES.includes(typeSlug))) return null;
   if (typeSlug !== "properties" && !TYPE_GROUPS.some(g => g.slug === typeSlug)) return null;
   if (!SLUG_RE.test(areaSlug)) return null;
   return {
     lang,
-    spec: { tx: tx as Tx, type: typeSlug === "properties" ? undefined : typeSlug, area: areaSlug === "qatar" ? undefined : areaSlug }
+    spec: { tx: tx as Tx, type: typeSlug === "properties" ? undefined : typeSlug, area: areaSlug === "qatar" ? undefined : areaSlug, ...(beds ? { beds } : {}) }
   };
 }
 
@@ -148,6 +170,7 @@ function matches(p: Property, spec: LandingSpec): boolean {
     if (!g || !g.types.includes(p.propertyType as unknown as string)) return false;
   }
   if (spec.area && areaSlug(p.district || "") !== spec.area) return false;
+  if (spec.beds && p.bedrooms !== spec.beds) return false;
   return true;
 }
 
@@ -166,7 +189,7 @@ export interface Landing {
 
 function specificity(s: LandingSpec): number {
   // broader = smaller: all of Qatar < one type < one area < one type in one area
-  return (s.area ? 2 : 0) + (s.type ? 1 : 0);
+  return (s.area ? 2 : 0) + (s.type ? 1 : 0) + (s.beds ? 4 : 0);
 }
 
 /**
@@ -186,6 +209,17 @@ export function buildLandingPages(properties: Property[]): Landing[] {
     for (const area of areas) {
       specs.push({ tx, area });
       for (const g of TYPE_GROUPS) specs.push({ tx, type: g.slug, area });
+    }
+    // Pages by size ("2 BHK apartments for rent in Al Sadd"): only where there are enough of that size AND the page differs from
+    // the all-sizes page it narrows. Otherwise it would repeat that page and take its place with search engines.
+    for (const type of BEDROOM_TYPES) {
+      for (const area of [undefined, ...areas]) {
+        const parent = listingsFor(live, { tx, type, area }).length;
+        for (const beds of BEDROOM_COUNTS) {
+          const n = listingsFor(live, { tx, type, area, beds }).length;
+          if (n >= BEDROOM_MIN_LISTINGS && n < parent) specs.push({ tx, type, area, beds });
+        }
+      }
     }
     const made = specs
       .map(spec => ({ spec, path: landingPath(spec), listings: listingsFor(live, spec) }))
@@ -252,11 +286,15 @@ export function landingText(landing: Landing, ctx: LandingContext): LandingText 
   const n = listings.length;
   const placeEn = ctx.areaName ? `${ctx.areaName.en}, Qatar` : "Qatar";
   const placeAr = ctx.areaName ? `${ctx.areaName.ar}، قطر` : "قطر";
-  const typeEn = group ? group.en : "Properties";
-  const typeAr = group ? group.ar : "عقارات";
+  const baseEn = group ? group.en : "Properties";
+  const baseAr = group ? group.ar : "عقارات";
+  // a size page names the size the way it is searched for, in the heading, title and text
+  const typeEn = spec.beds ? `${bedroomPhrase(spec.beds, "en")} ${baseEn}` : baseEn;
+  const typeAr = spec.beds ? `${baseAr} ${bedroomPhrase(spec.beds, "ar")}` : baseAr;
+  const lower = (s: string) => s.toLowerCase().replace(/\bbhk\b/g, "BHK");
   const txEn = TX_INFO[spec.tx];
   const price = priceSummary(listings, spec.tx);
-  const beds = bedroomSummary(listings);
+  const beds = spec.beds ? null : bedroomSummary(listings);
   const per = spec.tx === "rent" ? (ar ? " شهريًا" : " per month") : "";
 
   const h1 = ar ? `${typeAr} ${txEn.ar} في ${placeAr}` : `${typeEn} ${txEn.enTitle} in ${placeEn}`;
@@ -283,18 +321,18 @@ export function landingText(landing: Landing, ctx: LandingContext): LandingText 
 
   const intro = ar
     ? `${n === 1 ? "إعلان موثّق واحد" : `${n} إعلانات موثّقة`} لـ${typeAr} ${txEn.ar} في ${placeAr}. ${facts.join("، ")}${facts.length ? ". " : ""}${verifiedAr}${guideBitAr}`
-    : `${n} verified ${n === 1 ? "listing" : "listings"} of ${typeEn.toLowerCase()} ${txEn.en} in ${placeEn}. ${facts.join(". ")}${facts.length ? ". " : ""}${verifiedEn}${guideBitEn}`;
+    : `${n} verified ${n === 1 ? "listing" : "listings"} of ${lower(typeEn)} ${txEn.en} in ${placeEn}. ${facts.join(". ")}${facts.length ? ". " : ""}${verifiedEn}${guideBitEn}`;
 
   const description = (ar
     ? `تصفّح ${n} ${n === 1 ? "إعلانًا" : "إعلانات"} لـ${typeAr} ${txEn.ar} في ${placeAr}${price ? ` بأسعار تبدأ من ${fmtNum(price.min)} ر.ق${per}` : ""}. وسطاء موثّقون وتوفر مؤكَّد قبل النشر.`
-    : `Browse ${n} ${typeEn.toLowerCase()} ${txEn.en} in ${placeEn}${price ? ` from QAR ${fmtNum(price.min)}${per}` : ""}. Licence-verified agents, availability confirmed before publishing.`
+    : `Browse ${n} ${lower(typeEn)}${spec.beds ? ` (${spec.beds}-bedroom)` : ""} ${txEn.en} in ${placeEn}${price ? ` from QAR ${fmtNum(price.min)}${per}` : ""}. Licence-verified agents, availability confirmed before publishing.`
   ).slice(0, 300);
 
   const faq: { q: string; a: string }[] = [];
   if (price) {
     faq.push(ar
       ? { q: `كم سعر ${typeAr} ${txEn.ar} في ${placeAr}؟`, a: `بحسب الإعلانات المنشورة الآن على نيرو فايندر، ${price.min === price.max ? `السعر ${fmtNum(price.min)} ر.ق${per}` : `تتراوح الأسعار بين ${fmtNum(price.min)} و${fmtNum(price.max)} ر.ق${per}`}. تتغير الأسعار بحسب المبنى والمساحة والتأثيث.` }
-      : { q: `How much are ${typeEn.toLowerCase()} ${txEn.en} in ${placeEn}?`, a: `Based on the listings published on Nerou Finder right now, ${price.min === price.max ? `the price is QAR ${fmtNum(price.min)}${per}` : `prices range from QAR ${fmtNum(price.min)} to QAR ${fmtNum(price.max)}${per}`}. Prices vary with the building, size and furnishing.` });
+      : { q: `How much are ${lower(typeEn)} ${txEn.en} in ${placeEn}?`, a: `Based on the listings published on Nerou Finder right now, ${price.min === price.max ? `the price is QAR ${fmtNum(price.min)}${per}` : `prices range from QAR ${fmtNum(price.min)} to QAR ${fmtNum(price.max)}${per}`}. Prices vary with the building, size and furnishing.` });
   }
   faq.push(ar
     ? { q: "هل الإعلانات موثّقة؟", a: "نعم. يتم التحقق من رخصة كل وسيط، ويُؤكَّد توفر كل عقار قبل نشره، ويظهر كل عقار مرة واحدة فقط." }
@@ -307,6 +345,7 @@ export function landingText(landing: Landing, ctx: LandingContext): LandingText 
   const breadcrumbs = [home];
   if (spec.area || spec.type) breadcrumbs.push({ name: ar ? `عقارات ${txEn.ar} في قطر` : `Properties ${txEn.en} in Qatar`, path: landingPath({ tx: spec.tx }) });
   if (spec.area && spec.type) breadcrumbs.push({ name: ar ? `عقارات ${txEn.ar} في ${ctx.areaName?.ar || ""}` : `Properties ${txEn.en} in ${ctx.areaName?.en || ""}`, path: landingPath({ tx: spec.tx, area: spec.area }) });
+  if (spec.beds) breadcrumbs.push({ name: ar ? `${baseAr} ${txEn.ar} في ${ctx.areaName?.ar || "قطر"}` : `${baseEn} ${txEn.en} in ${ctx.areaName?.en || "Qatar"}`, path: landingPath({ tx: spec.tx, type: spec.type, area: spec.area }) });
   breadcrumbs.push({ name: h1, path: landing.path });
   // collapse a duplicate when the page is itself the breadcrumb's parent level
   const seen = new Set<string>();
@@ -319,7 +358,9 @@ export function landingText(landing: Landing, ctx: LandingContext): LandingText 
 export function relatedLandings(all: Landing[], current: Landing, limit = 8): Landing[] {
   const ok = all.filter(l => l.indexable && l.path !== current.path);
   const score = (l: Landing) =>
-    (l.spec.area === current.spec.area ? 2 : 0) + (l.spec.type === current.spec.type ? 2 : 0) + (l.spec.tx === current.spec.tx ? 1 : 0);
+    (l.spec.area === current.spec.area ? 2 : 0) + (l.spec.type === current.spec.type ? 2 : 0) + (l.spec.tx === current.spec.tx ? 1 : 0)
+    // from a size page offer the other sizes; from the all-sizes page offer its sizes
+    + (l.spec.beds && l.spec.type === current.spec.type && l.spec.area === current.spec.area && l.spec.tx === current.spec.tx ? 2 : 0);
   return ok.sort((a, b) => score(b) - score(a) || b.listings.length - a.listings.length).slice(0, limit);
 }
 
@@ -328,9 +369,10 @@ export function landingLabel(l: Landing, lang: Lang, locations: LocationItem[] =
   const g = TYPE_GROUPS.find(x => x.slug === l.spec.type);
   const district = l.listings[0]?.district;
   const area = l.spec.area && district ? areaNameFor(district, locations) : null;
+  const size = l.spec.beds ? bedroomPhrase(l.spec.beds, lang) : "";
   return lang === "ar"
-    ? `${g ? g.ar : "عقارات"} ${TX_INFO[l.spec.tx].ar} في ${area ? area.ar : "قطر"}`
-    : `${g ? g.en : "Properties"} ${TX_INFO[l.spec.tx].en} in ${area ? area.en : "Qatar"}`;
+    ? `${g ? g.ar : "عقارات"}${size ? ` ${size}` : ""} ${TX_INFO[l.spec.tx].ar} في ${area ? area.ar : "قطر"}`
+    : `${size ? `${size} ` : ""}${g ? g.en : "Properties"} ${TX_INFO[l.spec.tx].en} in ${area ? area.en : "Qatar"}`;
 }
 
 /**

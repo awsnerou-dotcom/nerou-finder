@@ -156,8 +156,9 @@ import { fetchPublic, UnsafeUrlError } from "./src/lib/safeFetch.js";
 import type { Lookup } from "./src/lib/safeFetch.js";
 import { readImportContent, IMPORT_MAX_BYTES, IMPORT_MAX_IMAGES } from "./src/lib/listingImport.js";
 import { hasExpired, isCalendarDate } from "./src/lib/documentExpiry.js";
+import { priceBadgeSvg, profileBadgeSvg } from "./src/lib/badges.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
-import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, COUNTRY_SLUG } from "./src/lib/priceReports.js";
+import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
 import { cleanPin, hasExactPin, inBounds, parseBounds, PLACEHOLDER_PIN } from "./src/lib/mapPin.js";
 import { publicPlan } from "./src/data/plans.js";
@@ -2072,7 +2073,9 @@ app.get("/api/properties", (req, res) => {
   if (district) {
     // one district, or several (an area together with the districts under it: ?district=The Pearl&district=Porto Arabia)
     const wanted = (Array.isArray(district) ? district : [district]).map(d => String(d).toLowerCase());
-    properties = properties.filter(p => wanted.includes((p.district || "").toLowerCase()));
+    // the same place written another way ("Alwaab", or its Arabic name) counts as that place
+    const wantedSlugs = new Set(wanted.map(d => canonicalAreaSlug(d)).filter(Boolean));
+    properties = properties.filter(p => wanted.includes((p.district || "").toLowerCase()) || wantedSlugs.has(canonicalAreaSlug(p.district || "")));
   }
   if (propertyType) {
     properties = properties.filter(p => p.propertyType === propertyType);
@@ -2525,6 +2528,31 @@ app.get("/api/public/profile/:kind/:slug", (req, res) => {
   const profile = buildPublicProfile(db, kind, slug, computeAgentPerformance(db));
   if (!profile) return res.status(404).json({ error: "Profile not found." });
   res.json(profile);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Pictures for other websites (src/lib/badges.ts): /badge/agents/<slug>.svg, /badge/agencies/<slug>.svg and
+// /badge/price/rent-<area>.svg or sale-<area>.svg. Drawn from the data of the moment; nothing private is in them.
+// ---------------------------------------------------------------------------------------------
+app.get("/badge/:kind/:file", (req, res) => {
+  const { kind, file } = req.params;
+  if (!file.endsWith(".svg")) return res.status(404).type("text").send("Not found");
+  const name = file.slice(0, -4);
+  const lang = req.query.lang === "ar" ? "ar" : "en";
+  const db = readDb();
+  let svg: string | null = null;
+  if (isProfileKind(kind)) {
+    const profile = buildPublicProfile(db, kind, name, computeAgentPerformance(db));
+    if (profile) svg = profileBadgeSvg(profile.verified, lang);
+  } else if (kind === "price") {
+    const m = /^(rent|sale)-([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(name);
+    const report = m ? findReport(buildPriceReports(db.properties, db.locations), m[1] === "rent" ? "RENT" : "SALE", m[2]) : undefined;
+    if (report) {
+      svg = priceBadgeSvg({ deal: report.deal, area: lang === "ar" ? report.districtAr : report.district, figure: qar(roundedFigure(report.deal, report.median)), count: report.count, updated: report.updated }, lang);
+    }
+  }
+  if (!svg) return res.status(404).type("text").send("Not found");
+  res.set({ "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600", "Cross-Origin-Resource-Policy": "cross-origin" }).send(svg);
 });
 
 // A refresh or a bot loop must not inflate the numbers: the same visitor is counted once per page per half hour.

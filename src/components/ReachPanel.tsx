@@ -6,6 +6,8 @@
 import React, { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Eye, Globe, Link2, MessageCircle, Share2, Star } from "lucide-react";
 import DashboardChart from "./DashboardChart.js";
+import EmbedCode from "./EmbedCode.js";
+import { PROFILE_BADGE, profileBadgeSnippet } from "../lib/badges.js";
 import type { ShareStats } from "../lib/shareStats.js";
 import { profileUrl, reviewRequestMessage, whatsappShareLink } from "../lib/profiles.js";
 import type { ProfileKind } from "../lib/profiles.js";
@@ -107,6 +109,21 @@ export function PublicPagePanel({ isRtl, name }: { isRtl: boolean; name: string 
         <p className="text-[13px] text-ink-muted bg-surface-2/60 rounded-xl px-4 py-3">
           {t("No visits yet. Share a listing from My Listings (Share button) or send your page link, and the numbers start here.", "لا زيارات بعد. شارك عقاراً من «عقاراتي» (زر مشاركة) أو أرسل رابط صفحتك، وستبدأ الأرقام بالظهور هنا.")}
         </p>
+      )}
+
+      {live && (
+        <details className="rounded-2xl border border-gold/50 bg-gold-soft/30 p-4" data-testid="profile-badge">
+          <summary className="cursor-pointer text-[14px] font-semibold text-ink">{t("Put your badge on your website", "ضع شارتك في موقعك")}</summary>
+          <div className="mt-3 space-y-3">
+            <p className="text-[13px] text-ink-muted">
+              {t("Copy the code into your website or email signature. Visitors press the badge and see your listings and reviews. It says “Verified” only while your account is verified.",
+                 "انسخ الكود إلى موقعك أو توقيع بريدك. من يضغط الشارة يرى عقاراتك وتقييماتك. وتكتب «موثّق» فقط ما دام حسابك موثّقاً.")}
+            </p>
+            <EmbedCode isRtl={isRtl} width={PROFILE_BADGE.width} height={PROFILE_BADGE.height}
+              preview={`/badge/${stats.kind}/${stats.slug}.svg${isRtl ? "?lang=ar" : ""}`}
+              code={profileBadgeSnippet(origin, stats.kind, stats.slug, isRtl ? "ar" : "en")} />
+          </div>
+        </details>
       )}
 
       {stats.top.length > 0 && (

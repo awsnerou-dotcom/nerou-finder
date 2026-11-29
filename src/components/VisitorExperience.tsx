@@ -454,6 +454,7 @@ export default function VisitorExperience({
     landingConsumedRef.current = true;
     setTransType(spec.tx === "rent" ? "FOR_RENT" : "FOR_SALE");
     if (spec.type) setPropType(TYPE_GROUPS.find(g => g.slug === spec.type)?.types[0] ?? "");
+    if (spec.beds) setBeds(`=${spec.beds}`);
     if (areaLoc) {
       if (areaLoc.parentId) setSelectedMunicipality(areaLoc.parentId);
       setSelectedArea(areaLoc.id);
@@ -661,7 +662,9 @@ export default function VisitorExperience({
       if (transType) params.append("transactionType", transType);
       if (minPrice) params.append("minPrice", minPrice);
       if (maxPrice) params.append("maxPrice", maxPrice);
-      if (beds) params.append("minBedrooms", beds);
+      // "=2" is exactly two bedrooms (a "2 BHK" search page); a plain number means that many or more
+      if (beds.startsWith("=")) params.append("bedrooms", beds.slice(1));
+      else if (beds) params.append("minBedrooms", beds);
       if (baths) params.append("minBathrooms", baths);
       if (furnishedFilter) params.append("furnished", furnishedFilter);
       if (minArea) params.append("minArea", minArea);
@@ -772,7 +775,7 @@ export default function VisitorExperience({
   const getAutoSearchName = () => {
     // Only ever mutated via .push(), never reassigned.
     const parts: string[] = [];
-    if (beds) parts.push(`${beds} Bed`);
+    if (beds) parts.push(`${beds.replace("=", "")} Bed`);
     if (propType) parts.push(propType);
     else parts.push(isRtl ? "عقار" : "Property");
     if (transType) {
@@ -811,7 +814,7 @@ export default function VisitorExperience({
       transType,
       minPrice,
       maxPrice,
-      beds,
+      beds: beds.replace("=", ""),
       baths,
       furnished: furnishedFilter,
       minArea
@@ -1460,6 +1463,7 @@ export default function VisitorExperience({
                 <label className="block text-xs font-medium text-ink-muted mb-1">{isRtl ? "غرف النوم" : "Bedrooms"}</label>
                 <select value={beds} onChange={(e) => setBeds(e.target.value)} className="w-full px-3 py-2 bg-ink-inverse border border-border rounded-lg text-base md:text-sm focus:outline-none focus:border-gold text-ink">
                   <option value="">{isRtl ? "الكل" : "Any"}</option>
+                  {beds.startsWith("=") && <option value={beds}>{beds.slice(1)}</option>}
                   {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}+</option>)}
                 </select>
               </div>

@@ -219,12 +219,15 @@ describe("the page of one listing", () => {
   });
 
   it("keeps Arabic letters out of an English title, and bedrooms off a room or a shop", () => {
-    const arabicDistrict = prop({ id: "d", propertyType: "VILLA", district: "الصخامة", city: "Doha", bedrooms: 4, price: 13000 });
-    expect(listingTitle(arabicDistrict, "en")).toBe("4-Bed Villa for Rent in Doha - QAR 13,000/mo | Nerou Finder");
-    expect(listingTitle(prop({ ...arabicDistrict, id: "d2", city: "قطر" }), "en")).toBe("4-Bed Villa for Rent in Qatar - QAR 13,000/mo | Nerou Finder");
-    // ...but the location table's English name is used when it has one, and the Arabic title keeps the Arabic district
-    const table = [{ id: "l", name: "Al Sakhama", nameAr: "الصخامة", type: "DISTRICT" }] as never;
-    expect(listingTitle(arabicDistrict, "en", table)).toContain("in Al Sakhama");
+    const unknown = prop({ id: "d", propertyType: "VILLA", district: "حي بلا اسم إنجليزي", city: "Doha", bedrooms: 4, price: 13000 });
+    expect(listingTitle(unknown, "en")).toBe("4-Bed Villa for Rent in Doha - QAR 13,000/mo | Nerou Finder");
+    expect(listingTitle(prop({ ...unknown, id: "d2", city: "قطر" }), "en")).toBe("4-Bed Villa for Rent in Qatar - QAR 13,000/mo | Nerou Finder");
+    // ...but the location table's English name is used when it has one
+    const table = [{ id: "l", name: "Nameless Quarter", nameAr: "حي بلا اسم إنجليزي", type: "DISTRICT" }] as never;
+    expect(listingTitle(unknown, "en", table)).toContain("in Nameless Quarter");
+    // a place we know by its Arabic name reads properly in both languages
+    const arabicDistrict = prop({ ...unknown, id: "d3", district: "الصخامة" });
+    expect(listingTitle(arabicDistrict, "en")).toContain("in Al Sakhama");
     expect(listingTitle(arabicDistrict, "ar")).toContain("في الصخامة");
     expect(listingTitle(prop({ id: "r", propertyType: "ROOM", transactionType: "FOR_SALE", district: "Umm Salal Mohammed", bedrooms: 4, price: 1200 }), "en")).toBe("Room for Sale in Umm Salal Mohammed - QAR 1,200 | Nerou Finder");
   });

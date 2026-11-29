@@ -8,6 +8,8 @@ import { ArrowLeft, ArrowRight, BarChart3, Building2, ChevronDown, MapPin, Ruler
 import type { Property } from "../types.js";
 import { bedroomsLabel, parseReportPath, qar, reportPath, reportText, roundedFigure } from "../lib/priceReports.js";
 import type { PriceReport } from "../lib/priceReports.js";
+import EmbedCode from "./EmbedCode.js";
+import { PRICE_BADGE, priceBadgeSnippet } from "../lib/badges.js";
 
 // "Average rent in Lusail" / "Property prices in West Bay": the figures behind one area, from the live listings. The same page
 // is rendered by the server as HTML for search engines; this is the app's own view of it, with the next step one tap away.
@@ -209,6 +211,16 @@ export default function PriceReportView({
           </div>
         </section>
       )}
+
+      <details className="bg-surface rounded-2xl border border-border shadow-card px-5 py-4" data-testid="price-badge">
+        <summary className="cursor-pointer font-semibold text-[14px] text-ink">{t("Show this figure on your website, free", "اعرض هذا الرقم في موقعك مجاناً")}</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-[13px] text-ink-muted">{t("Paste the code into your page. The picture updates by itself as listings change.", "الصق الكود في صفحتك. تتحدّث الصورة وحدها مع تغيّر العقارات.")}</p>
+          <EmbedCode isRtl={isRtl} width={PRICE_BADGE.width} height={PRICE_BADGE.height}
+            preview={`/badge/price/${rent ? "rent" : "sale"}-${r.slug}.svg${isRtl ? "?lang=ar" : ""}`}
+            code={priceBadgeSnippet(window.location.origin, r.deal, r.slug, reportPath(r.deal, r.slug), isRtl ? "ar" : "en")} />
+        </div>
+      </details>
 
       <p className="text-[12px] text-ink-faint pb-8">{t("Figures come from the listings live now on Nerou Finder. They are asking prices, not completed deals.", "الأرقام من الإعلانات المنشورة الآن على نيرو فايندر، وهي أسعار معروضة وليست صفقات مكتملة.")}{r.updated ? ` ${t("Last updated", "آخر تحديث")}: ${r.updated}.` : ""}</p>
     </>
