@@ -98,5 +98,9 @@ describe("pages by number of bedrooms", () => {
     const ar = landingText(page, { lang: "ar", areaName });
     expect(ar.h1).toBe("شقق غرفتين وصالة للإيجار في السد، قطر");
     expect(landingLabel(page, "en")).toBe("2 BHK Apartments for rent in Al Sadd");
+    // a long name keeps the heading whole in the title rather than cutting the count in half
+    const long = landingText(page, { lang: "en", areaName: areaNameFor("FOX HILLS") });
+    expect(long.title).toBe("2 BHK Apartments for Rent in Fox Hills, Lusail, Qatar");
+    expect(en.title).not.toContain("…");
   });
 });

@@ -298,9 +298,9 @@ export function landingText(landing: Landing, ctx: LandingContext): LandingText 
   const per = spec.tx === "rent" ? (ar ? " شهريًا" : " per month") : "";
 
   const h1 = ar ? `${typeAr} ${txEn.ar} في ${placeAr}` : `${typeEn} ${txEn.enTitle} in ${placeEn}`;
-  const title = ar
-    ? fitTitle(`${h1} - ${n} ${n === 1 ? "إعلان موثّق" : "إعلانات موثّقة"}`, SITE_NAME_AR)
-    : fitTitle(`${h1} - ${n} Verified ${n === 1 ? "Listing" : "Listings"}`, SITE_NAME);
+  // the count goes in when it fits; a long place name keeps its heading whole instead of being cut mid-word
+  const counted = ar ? `${h1} - ${n} ${n === 1 ? "إعلان موثّق" : "إعلانات موثّقة"}` : `${h1} - ${n} Verified ${n === 1 ? "Listing" : "Listings"}`;
+  const title = fitTitle(counted.length <= 62 ? counted : h1, ar ? SITE_NAME_AR : SITE_NAME);
 
   const facts: string[] = [];
   if (price) {
