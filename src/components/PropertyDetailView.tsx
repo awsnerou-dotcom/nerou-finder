@@ -18,6 +18,7 @@ import {
 } from "../types.js";
 import { useCurrency } from "../currencyContext.js";
 import { buildSpecRows, propertyTypeLabel, rentPeriodSuffix } from "../lib/propertySpecs.js";
+import { furnishedOf } from "../lib/furnishing.js";
 import { AboutCard, SpecsCard, PaymentPlanCard, NearbyList, ListingRecordCard, InvestmentPlanner } from "./PropertyDetailSections.js";
 import PropertyGallery, { GalleryGroup } from "./PropertyGallery.js";
 import { getVideoEmbedUrl } from "../lib/video.js";
@@ -922,8 +923,8 @@ export default function PropertyDetailView({
                       {isRtl ? "حالة التأثيث" : "FURNISHED"}
                     </span>
                     <strong className="font-serif text-xl font-medium text-ink block">
-                      {property.furnished === "YES" ? (isRtl ? "مؤثث بالكامل" : "Fully furnished") :
-                       property.furnished === "NO" ? (isRtl ? "غير مؤثث" : "Unfurnished") : (isRtl ? "شبه مؤثث" : "Partly furnished")}
+                      {furnishedOf(property) === "YES" ? (isRtl ? "مؤثث بالكامل" : "Fully furnished") :
+                       furnishedOf(property) === "NO" ? (isRtl ? "غير مؤثث" : "Unfurnished") : (isRtl ? "شبه مؤثث" : "Partly furnished")}
                     </strong>
                   </div>
                 )}

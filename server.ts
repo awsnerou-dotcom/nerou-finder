@@ -158,6 +158,7 @@ import type { Lookup } from "./src/lib/safeFetch.js";
 import { readImportContent, IMPORT_MAX_BYTES, IMPORT_MAX_IMAGES } from "./src/lib/listingImport.js";
 import { hasExpired, isCalendarDate } from "./src/lib/documentExpiry.js";
 import { DOC_NAMES } from "./src/lib/applicationsDesk.js";
+import { knowsFurnishing, repairFurnishing, syncFurnishing } from "./src/lib/furnishing.js";
 import { priceBadgeSvg, profileBadgeSvg } from "./src/lib/badges.js";
 import { buildWeeklyReport, weeklyReportDue, weeklyReportHtml } from "./src/lib/weeklyReport.js";
 import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
@@ -2950,6 +2951,8 @@ app.post("/api/properties", authMiddleware, (req, res) => {
       bedrooms: propData.bedrooms !== undefined ? Number(propData.bedrooms) : existing.bedrooms,
       bathrooms: propData.bathrooms !== undefined ? Number(propData.bathrooms) : existing.bathrooms,
       descriptionAr: resolvedDescriptionAr,
+      // how furnished it is: the two fields are kept in step (the form sends the status; the details card and the filter read the other)
+      ...(knowsFurnishing(propData) ? syncFurnishing(propData) : {}),
       priceHistory,
       qualityScore,
       // the map pin is only ever what cleanPin accepts: sending "pin" places it, "pin: null" removes it, leaving it out keeps it
@@ -3040,7 +3043,7 @@ app.post("/api/properties", authMiddleware, (req, res) => {
       })(),
       bedrooms: Number(propData.bedrooms),
       bathrooms: Number(propData.bathrooms),
-      furnished: propData.furnished || "NO",
+      ...syncFurnishing(propData),
       parking: !!propData.parking,
       amenities: propData.amenities || [],
       nearbyPlaces: sanitizeNearbyPlaces(propData.nearbyPlaces).length > 0 ? sanitizeNearbyPlaces(propData.nearbyPlaces) : undefined,
@@ -3069,7 +3072,6 @@ app.post("/api/properties", authMiddleware, (req, res) => {
       priceHistory: [{ price: Number(propData.price), date: new Date().toISOString().split("T")[0] }],
       // Qatar-specific specification fields
       completionYear: propData.completionYear !== undefined ? Number(propData.completionYear) : undefined,
-      furnishingStatus: propData.furnishingStatus,
       metroStation: propData.metroStation,
       metroWalkingMinutes: propData.metroWalkingMinutes !== undefined ? Number(propData.metroWalkingMinutes) : undefined,
       utilitiesIncluded: propData.utilitiesIncluded,
@@ -11524,6 +11526,15 @@ async function startServer() {
     // would silently serve/collect data that goes nowhere. Fail the boot instead.
     console.error("FATAL: Failed to initialize the database on startup. Refusing to start.", err);
     process.exit(1);
+  }
+
+  // Listings saved through the form before the two furnishing fields were kept in step: put them right once (idempotent).
+  try {
+    const db = readDb();
+    const fixed = repairFurnishing(db.properties);
+    if (fixed > 0) { writeDb(db); console.log(`Corrected the furnishing of ${fixed} listing(s).`); }
+  } catch (err) {
+    console.error("Furnishing repair failed:", err);
   }
 
   // Move any identity documents uploaded before private storage existed out of the public folder.

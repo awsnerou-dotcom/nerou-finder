@@ -6,6 +6,7 @@
 import React, { useState } from "react";
 import { Property, TransactionType } from "../types.js";
 import { rentPeriodSuffix } from "../lib/propertySpecs.js";
+import { furnishedOf } from "../lib/furnishing.js";
 import { X, Check, Shield, Star, RefreshCw, Plus, MapPin, Bed, Bath } from "lucide-react";
 
 interface PropertyCompareViewProps {
@@ -222,8 +223,8 @@ export default function PropertyCompareView({
                 <div key={idx} className="p-4 flex items-center text-ink-muted">
                   {prop && (
                     <span>
-                      {prop.furnished === "YES" ? (isRtl ? "مؤثث بالكامل" : "Fully Furnished") :
-                       prop.furnished === "NO" ? (isRtl ? "غير مؤثث" : "Unfurnished") : (isRtl ? "شبه مؤثث" : "Partly Furnished")}
+                      {furnishedOf(prop) === "YES" ? (isRtl ? "مؤثث بالكامل" : "Fully Furnished") :
+                       furnishedOf(prop) === "NO" ? (isRtl ? "غير مؤثث" : "Unfurnished") : (isRtl ? "شبه مؤثث" : "Partly Furnished")}
                     </span>
                   )}
                 </div>
