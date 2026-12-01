@@ -164,6 +164,7 @@ import { buildWeeklyReport, weeklyReportDue, weeklyReportHtml } from "./src/lib/
 import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
 import type { SearchSummary } from "./src/lib/searchConsole.js";
+import { cacheControlFor } from "./src/lib/staticHeaders.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -11850,13 +11851,18 @@ async function startServer() {
       maxAge: "1y",
       etag: true,
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith(".html")) {
-          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-        } else if (filePath.match(/\.(js|css|png|jpg|jpeg|gif|ico|svg|webp|woff|woff2)$/)) {
-          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-        }
+        // hashed build files: kept a year; files that keep their name (sw.js, manifest.json, pages): always re-checked
+        const rule = cacheControlFor(filePath);
+        if (rule) res.setHeader("Cache-Control", rule);
+        else if (!/\/assets\//.test(filePath.replace(/\\/g, "/"))) res.setHeader("Cache-Control", "no-cache");
       }
     }));
+
+    // A script/style file of an OLD version that no longer exists must answer a plain 404, not the page's HTML:
+    // the browser reads HTML-as-a-script as a crash ("Failed to fetch dynamically imported module").
+    app.get("/assets/*", (_req, res) => {
+      res.status(404).set("Cache-Control", "no-store").type("text/plain").send("Not found");
+    });
 
     // Every unmatched path used to fall through here and return 200 with the SPA shell, so
     // any string at all was a valid page: GET /nonexistent-page-xyz answered 200 OK. Soft

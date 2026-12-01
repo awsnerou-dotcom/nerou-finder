@@ -6,6 +6,8 @@ import './index.css';
 import { CurrencyProvider } from './currencyContext.tsx';
 import { applyStoredThemeOnBoot } from './lib/theme.js';
 import { captureInstallPrompt } from './lib/installPrompt.js';
+import { installStaleBundleRecovery } from './lib/chunkRecovery.js';
+import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 
 // Must run before the first paint, outside React - applying the stored theme preference only
 // after React mounts would flash the wrong theme (light) for a frame on every load for users
@@ -26,11 +28,16 @@ if (import.meta.env.VITE_SENTRY_DSN) {
   });
 }
 
+// After an update, a page opened earlier asks for script files that no longer exist: reload once instead of crashing.
+installStaleBundleRecovery();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <CurrencyProvider>
-      <App />
-    </CurrencyProvider>
+    <AppErrorBoundary>
+      <CurrencyProvider>
+        <App />
+      </CurrencyProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 );
 

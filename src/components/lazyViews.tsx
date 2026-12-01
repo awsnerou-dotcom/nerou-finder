@@ -5,6 +5,7 @@
 
 import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { Spinner } from "./ui/Spinner.js";
+import { AppErrorBoundary } from "./AppErrorBoundary.js";
 // type-only imports: erased at build time, they only give the wrappers below the real prop types
 import type DirectorySearchT from "./DirectorySearch.js";
 import type PropertyDetailViewT from "./PropertyDetailView.js";
@@ -48,10 +49,13 @@ function lazyView<C extends React.ComponentType<any>>(
 ) {
   const Inner = lazy(loader) as unknown as React.ComponentType<any>;
   return function LazyView(props: React.ComponentProps<C>) {
+    // the boundary keeps a screen that fails to load (old file after an update) from taking the whole page down with it
     return (
-      <Suspense fallback={fallback}>
-        <Inner {...props} />
-      </Suspense>
+      <AppErrorBoundary>
+        <Suspense fallback={fallback}>
+          <Inner {...props} />
+        </Suspense>
+      </AppErrorBoundary>
     );
   };
 }
