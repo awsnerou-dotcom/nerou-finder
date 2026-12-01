@@ -16,7 +16,7 @@ function store(key: string): string | null { try { return localStorage.getItem(k
 function remember(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* private mode: it just will not be remembered */ } }
 
 const AndroidMark = () => (
-  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
     <path d="M6 9.5h12v7.2c0 .7-.5 1.3-1.2 1.3H7.2c-.7 0-1.2-.6-1.2-1.3V9.5z" />
     <path d="M6.2 8.6a5.9 5.9 0 0 1 11.6 0H6.2z" />
     <rect x="3" y="9.5" width="2" height="6" rx="1" />
@@ -24,17 +24,17 @@ const AndroidMark = () => (
     <rect x="8.5" y="17" width="2" height="4" rx="1" />
     <rect x="13.5" y="17" width="2" height="4" rx="1" />
     <path d="M8 3.2l1.3 1.9M16 3.2l-1.3 1.9" stroke="currentColor" strokeWidth="1" strokeLinecap="round" fill="none" />
-    <circle cx="9.5" cy="6.3" r=".8" fill="#0e1b2e" /><circle cx="14.5" cy="6.3" r=".8" fill="#0e1b2e" />
+    <circle cx="9.5" cy="6.3" r=".8" fill="#dcc48e" /><circle cx="14.5" cy="6.3" r=".8" fill="#dcc48e" />
   </svg>
 );
 const AppleMark = () => (
-  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
     <path d="M16.6 12.7c0-2.2 1.8-3.2 1.9-3.3-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.6.8-3.3.8s-1.7-.8-2.8-.8c-1.4 0-2.8.9-3.6 2.2-1.5 2.7-.4 6.600 1.1 8.800.7 1.100 1.600 2.300 2.700 2.200 1.100 0 1.500-.7 2.800-.7s1.700.7 2.800.7c1.200 0 1.900-1.100 2.600-2.100.8-1.200 1.200-2.400 1.200-2.500-.1 0-2.200-.9-2.200-3.500z" />
     <path d="M14.500 6.100c.6-.7 1-1.700.9-2.700-.9 0-2 .6-2.600 1.300-.6.600-1.100 1.600-.9 2.600 1 .1 2-.5 2.600-1.200z" />
   </svg>
 );
 
-export default function AppBadges({ isRtl, large = false, onOpenPage }: { isRtl: boolean; large?: boolean; onOpenPage?: () => void }) {
+export default function AppBadges({ isRtl, large = false, stack = false, onOpenPage }: { isRtl: boolean; large?: boolean; /** one under the other, from the start edge (the footer) */ stack?: boolean; onOpenPage?: () => void }) {
   const t = (en: string, ar: string) => (isRtl ? ar : en);
   const platform = currentPlatform();
   const [offered, setOffered] = useState(canInstallNow());
@@ -57,14 +57,20 @@ export default function AppBadges({ isRtl, large = false, onOpenPage }: { isRtl:
     if (platform === "ios") setSheet(true); else go();
   };
 
-  const size = large ? "px-5 py-3 min-w-[170px]" : "px-3 py-2 min-w-[136px]";
+  const size = large ? "px-6 py-3.5 min-w-[188px]" : stack ? "px-4 py-2.5 w-full max-w-[210px]" : "px-4 py-2.5 min-w-[150px]";
+  // dark navy with a gold edge, a soft light across the top and a gold glow when pointed at: the site's own colours
   const badge = (key: string, mark: React.ReactNode, caption: string, name: string, onClick: () => void) => (
     <button key={key} type="button" onClick={onClick} data-testid={`badge-${key}`}
-      className={`inline-flex items-center gap-3 rounded-xl bg-black text-white border border-white/30 hover:border-gold hover:bg-[#10151f] transition-colors cursor-pointer ${size}`}>
-      {mark}
-      <span className="text-start leading-tight">
-        <span className="block text-[10px] uppercase tracking-wider text-white/70">{caption}</span>
-        <span className={`block font-semibold ${large ? "text-[19px]" : "text-[15px]"}`}>{name}</span>
+      className={`group relative overflow-hidden inline-flex items-center gap-3.5 rounded-2xl text-white cursor-pointer
+        bg-gradient-to-b from-[#1d2a45] to-[#0a101c] border border-[#bf9b30]/60
+        shadow-[0_8px_22px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)]
+        transition duration-200 hover:-translate-y-0.5 hover:border-[#dcc48e] hover:shadow-[0_12px_28px_rgba(191,155,48,0.32),inset_0_1px_0_rgba(255,255,255,0.22)] ${size}`}>
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.10] via-transparent to-transparent" />
+      <span aria-hidden="true" className="pointer-events-none absolute -top-8 -end-8 w-20 h-20 rounded-full bg-[#bf9b30]/15 blur-xl group-hover:bg-[#bf9b30]/30 transition-colors" />
+      <span className="relative w-11 h-11 rounded-xl bg-gradient-to-br from-[#dcc48e] to-[#bf9b30] text-[#0e1b2e] flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)]">{mark}</span>
+      <span className="relative text-start leading-tight">
+        <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#dcc48e]">{caption}</span>
+        <span className={`block font-serif font-semibold tracking-wide ${large ? "text-[22px]" : "text-[18px]"}`}>{name}</span>
       </span>
     </button>
   );
@@ -79,8 +85,8 @@ export default function AppBadges({ isRtl, large = false, onOpenPage }: { isRtl:
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-center gap-2.5">{order.map(([key, mark, name, fn]) => badge(key, mark, caption, name, fn))}</div>
-      {tip && <p role="status" className="text-[13px] text-center text-white/85 bg-white/10 rounded-lg px-3 py-2">{tip}</p>}
+      <div className={stack ? "flex flex-col items-start gap-3" : "flex flex-wrap items-center justify-center gap-3.5"}>{order.map(([key, mark, name, fn]) => badge(key, mark, caption, name, fn))}</div>
+      {tip && <p role="status" className={`text-[13px] text-white/85 bg-white/10 rounded-lg px-3 py-2 ${stack ? "" : "text-center"}`}>{tip}</p>}
       {sheet && <IosSheet isRtl={isRtl} onClose={() => setSheet(false)} />}
     </div>
   );

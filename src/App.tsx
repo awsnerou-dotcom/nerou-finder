@@ -1114,8 +1114,12 @@ export default function App() {
                 {isRtl ? "انضم كشريك" : "Become a Partner"}
               </button>
             </div>
-            <div className="pt-2">
-              <AppBadges isRtl={isRtl} onOpenPage={() => navigateFooter("APP_INSTALL")} />
+            <div className="pt-3 mt-1 border-t border-white/10 space-y-2.5">
+              <h5 className="text-[10px] font-bold uppercase tracking-widest text-gold">
+                {isRtl ? "حمّل التطبيق" : "Get the app"}
+              </h5>
+              <p className="text-[11px] text-gray-400">{isRtl ? "مجاني، بضغطة واحدة، دون متجر" : "Free, one tap, no store"}</p>
+              <AppBadges isRtl={isRtl} stack onOpenPage={() => navigateFooter("APP_INSTALL")} />
             </div>
           </div>
         </div>
