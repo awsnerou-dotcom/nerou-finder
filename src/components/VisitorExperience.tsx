@@ -65,6 +65,7 @@ import {
   SlidersHorizontal,
   Calculator,
   Landmark,
+  Smartphone,
   TrendingDown,
   LifeBuoy,
   Briefcase,
@@ -98,6 +99,7 @@ import {
   PublicProfileView,
   PriceCheckView,
   CalculatorView,
+  InstallAppView,
   PriceReportView,
   GuidesView,
   GuideArticleView,
@@ -1157,6 +1159,7 @@ export default function VisitorExperience({
       ["PRICE_CHECK", isRtl ? "هل السعر عادل؟" : "Price check", Scale],
       ["VALUATION", isRtl ? "قيّم عقارك" : "Valuation", Calculator],
       ["CALC_MORTGAGE", isRtl ? "حاسبات مجانية" : "Calculators", Landmark],
+      ["APP_INSTALL", isRtl ? "حمّل التطبيق" : "Get the app", Smartphone],
               ["LEGAL", isRtl ? "الوثائق القانونية" : "Legal Policies", Scale]
     ];
 
@@ -2110,6 +2113,7 @@ export default function VisitorExperience({
         />
       )}
       {currentTab === "HELP_CENTER" && <HelpCenterView isRtl={isRtl} />}
+      {currentTab === "APP_INSTALL" && <InstallAppView isRtl={isRtl} />}
       {currentTab === "CAREERS" && <CareersView isRtl={isRtl} />}
       {currentTab === "PRESS" && <PressView isRtl={isRtl} />}
       {currentTab === "PARTNERSHIPS" && (

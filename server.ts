@@ -10254,6 +10254,10 @@ const SEO_PAGES: Record<string, { en: SeoPageText; ar: SeoPageText }> = {
     en: { title: "Help Center | Nerou Finder", description: "Answers about searching, listing, verification and subscriptions on Nerou Finder.", h1: "Help Center", intro: "Answers about searching, listing, verification and subscriptions on Nerou Finder." },
     ar: { title: "مركز المساعدة | نيرو فايندر", description: "إجابات عن البحث والنشر والتوثيق والاشتراكات في نيرو فايندر.", h1: "مركز المساعدة", intro: "إجابات عن البحث والنشر والتوثيق والاشتراكات في نيرو فايندر." }
   },
+  "/app": {
+    en: { title: "Get the Nerou Finder app | Free for Android and iPhone", description: "Put Nerou Finder on your phone's home screen as an app. Free for Android and iPhone, no store and no sign-up: verified Qatar properties one tap away.", h1: "Get the Nerou Finder app", intro: "Put Nerou Finder on your phone's home screen as an app. It is free for Android and iPhone, needs no store and no sign-up, and opens Qatar's verified properties in one tap. On Android press Install; on an iPhone use Share, then Add to Home Screen." },
+    ar: { title: "حمّل تطبيق نيرو فايندر | مجاناً لأندرويد وآيفون", description: "ضع نيرو فايندر على شاشة هاتفك الرئيسية كتطبيق. مجاني لأندرويد وآيفون، دون متجر ودون تسجيل: عقارات قطر الموثّقة بضغطة واحدة.", h1: "حمّل تطبيق نيرو فايندر", intro: "ضع نيرو فايندر على شاشة هاتفك الرئيسية كتطبيق. مجاني لأندرويد وآيفون، ولا يحتاج متجراً ولا تسجيلاً، ويفتح عقارات قطر الموثّقة بضغطة واحدة. في أندرويد اضغط «ثبّت»، وفي الآيفون استخدم زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»." }
+  },
   "/careers": {
     en: { title: "Careers | Nerou Finder", description: "Open roles at Nerou Finder, the verified property marketplace for Qatar.", h1: "Careers at Nerou Finder", intro: "Open roles at Nerou Finder, the verified property marketplace for Qatar." },
     ar: { title: "الوظائف | نيرو فايندر", description: "الوظائف المتاحة في نيرو فايندر، سوق العقارات الموثّقة في قطر.", h1: "الوظائف في نيرو فايندر", intro: "الوظائف المتاحة في نيرو فايندر، سوق العقارات الموثّقة في قطر." }
@@ -10503,6 +10507,7 @@ function seoPageHtml(db: DatabaseState, pagePath: string, lang: SeoLang, origin:
     ...CALC_TOOLS.map(c => ({ path: c.path, label: calcPick(c.h1, lang) })),
     { path: reportPath("RENT", COUNTRY_SLUG), label: lang === "ar" ? "متوسط الإيجار في قطر" : "Average rent in Qatar" },
     { path: reportPath("SALE", COUNTRY_SLUG), label: lang === "ar" ? "أسعار العقارات في قطر" : "Property prices in Qatar" },
+    { path: "/app", label: SEO_PAGES["/app"][lang].h1 },
     { path: "/careers", label: SEO_PAGES["/careers"][lang].h1 },
     { path: "/press", label: SEO_PAGES["/press"][lang].h1 },
     { path: "/legal", label: SEO_PAGES["/legal"][lang].h1 }

@@ -21,7 +21,8 @@ export type VisitorTab =
   | "CALC_MORTGAGE"
   | "CALC_YIELD"
   | "CALC_AFFORD"
-  | "GUIDES";
+  | "GUIDES"
+  | "APP_INSTALL";
 
 // Real URLs for the full-page tabs. Until these existed, robots.txt and sitemap.xml
 // advertised /plans-pricing, /help-center, /careers and /press while visiting any of them
@@ -47,7 +48,9 @@ export const STATIC_TAB_PATHS: Partial<Record<VisitorTab, string>> = {
   CALC_MORTGAGE: "/mortgage-calculator",
   CALC_YIELD: "/rental-yield-calculator",
   CALC_AFFORD: "/home-affordability-calculator",
-  GUIDES: "/guides"
+  GUIDES: "/guides",
+  // the free install-as-an-app page (lib/installApp.ts)
+  APP_INSTALL: "/app"
 };
 
 const PATH_TO_STATIC_TAB: Record<string, VisitorTab> = Object.fromEntries(

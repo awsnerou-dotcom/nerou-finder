@@ -5,11 +5,15 @@ import App from './App.tsx';
 import './index.css';
 import { CurrencyProvider } from './currencyContext.tsx';
 import { applyStoredThemeOnBoot } from './lib/theme.js';
+import { captureInstallPrompt } from './lib/installPrompt.js';
 
 // Must run before the first paint, outside React - applying the stored theme preference only
 // after React mounts would flash the wrong theme (light) for a frame on every load for users
 // who've chosen dark.
 applyStoredThemeOnBoot();
+
+// Chrome offers "install this site as an app" only once, early: listen from the start so the install page can use it.
+captureInstallPrompt();
 
 // Browser-side error monitoring: dormant unless VITE_SENTRY_DSN is set at build time (same
 // activate-on-env-var pattern as the server's SENTRY_DSN in server.ts) - catches React render
