@@ -8,6 +8,7 @@ import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 
 import VisitorExperience from "./components/VisitorExperience.js";
 import CinematicSkyline from "./components/CinematicSkyline.js";
 import CookieConsent from "./components/CookieConsent.js";
+import AppBadges, { InstallBar } from "./components/AppBadges.js";
 import NotificationBell from "./components/NotificationBell.js";
 import PasswordInput from "./components/ui/PasswordInput.js";
 import { trackEvent } from "./lib/analytics.js";
@@ -1113,6 +1114,9 @@ export default function App() {
                 {isRtl ? "انضم كشريك" : "Become a Partner"}
               </button>
             </div>
+            <div className="pt-2">
+              <AppBadges isRtl={isRtl} onOpenPage={() => navigateFooter("APP_INSTALL")} />
+            </div>
           </div>
         </div>
 
@@ -1709,6 +1713,7 @@ export default function App() {
       )}
 
       <CookieConsent isRtl={isRtl} />
+      <InstallBar isRtl={isRtl} />
     </div>
   );
 }

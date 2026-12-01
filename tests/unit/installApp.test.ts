@@ -7,6 +7,7 @@ import { renderToString } from "react-dom/server";
 import { ANDROID_STEPS, IOS_STEPS, detectPlatform, isInAppBrowser, isIosSafari, isStandalone } from "../../src/lib/installApp.js";
 import { SPA_PATHS, STATIC_TAB_PATHS, staticTabForPath } from "../../src/routes.js";
 import InstallAppView from "../../src/components/InstallAppView.js";
+import AppBadges, { InstallBar } from "../../src/components/AppBadges.js";
 
 const IPHONE_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1";
 const IPHONE_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0 Mobile/15E148 Safari/604.1";
@@ -61,6 +62,22 @@ describe("the page", () => {
       expect(html).toContain('dir="' + (isRtl ? "rtl" : "ltr") + '"');
     });
   }
+});
+
+describe("the Android and iPhone badges", () => {
+  for (const isRtl of [false, true]) {
+    it(`show one badge for each phone, in the visitor's language (${isRtl ? "Arabic" : "English"})`, () => {
+      const html = renderToString(React.createElement(AppBadges, { isRtl }));
+      expect(html).toContain('data-testid="badge-android"');
+      expect(html).toContain('data-testid="badge-iphone"');
+      expect(html).toContain(isRtl ? "تطبيق مجاني لـ" : "Free app for");
+      expect(html).toContain(">Android<");
+      expect(html).toContain(">iPhone<");
+    });
+  }
+  it("shows the install bar to no one before it has waited, and never on a computer", () => {
+    expect(renderToString(React.createElement(InstallBar, { isRtl: false }))).toBe("");
+  });
 });
 
 describe("the web app files", () => {

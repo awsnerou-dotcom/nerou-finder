@@ -1,10 +1,11 @@
 // "Get the app": the site installed on the home screen of an Android phone or an iPhone, free and without a store. The page shows
 // the install button where the browser allows it, and the steps for each phone.
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Download, Rocket, Share2, ShieldCheck, Smartphone, Zap } from "lucide-react";
+import { CheckCircle2, Rocket, Share2, ShieldCheck, Smartphone, Zap } from "lucide-react";
 import { ANDROID_STEPS, IOS_STEPS, detectPlatform, isInAppBrowser, isIosSafari, isStandalone } from "../lib/installApp.js";
 import type { Step } from "../lib/installApp.js";
-import { canInstallNow, onInstallChange, promptInstall, wasInstalled } from "../lib/installPrompt.js";
+import { onInstallChange, wasInstalled } from "../lib/installPrompt.js";
+import AppBadges from "./AppBadges.js";
 
 function Steps({ title, steps, isRtl, note }: { title: string; steps: Step[]; isRtl: boolean; note?: string }) {
   return (
@@ -27,18 +28,11 @@ export default function InstallAppView({ isRtl }: { isRtl: boolean }) {
   const t = (en: string, ar: string) => (isRtl ? ar : en);
   const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
   const platform = typeof navigator === "undefined" ? "desktop" : detectPlatform(ua, navigator.maxTouchPoints);
-  const [offerReady, setOfferReady] = useState(canInstallNow());
   const [done, setDone] = useState(wasInstalled());
-  const [declined, setDeclined] = useState(false);
+  const declined = false;
   const standalone = typeof window !== "undefined" && isStandalone(window as never);
 
-  useEffect(() => onInstallChange(() => { setOfferReady(canInstallNow()); setDone(wasInstalled()); }), []);
-
-  const install = async () => {
-    const r = await promptInstall();
-    if (r === "accepted") setDone(true);
-    if (r === "dismissed") setDeclined(true);
-  };
+  useEffect(() => onInstallChange(() => setDone(wasInstalled())), []);
 
   const iosNote = platform === "ios" && !isIosSafari(ua)
     ? (isInAppBrowser(ua)
@@ -62,10 +56,13 @@ export default function InstallAppView({ isRtl }: { isRtl: boolean }) {
 
         {standalone || done ? (
           <p role="status" className="inline-flex items-center gap-2 bg-white/15 rounded-xl px-4 py-2.5 font-semibold"><CheckCircle2 size={18} />{standalone ? t("You are already using the app.", "أنت تستخدم التطبيق الآن.") : t("Installed. Look for the icon on your phone.", "تم التثبيت. ابحث عن الأيقونة في هاتفك.")}</p>
-        ) : offerReady ? (
-          <button type="button" onClick={install} className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl bg-gold text-gold-ink text-[15px] font-bold hover:brightness-110 cursor-pointer transition"><Download size={19} />{t("Install now", "ثبّت التطبيق الآن")}</button>
         ) : (
-          <p className="inline-flex items-center gap-2 bg-white/10 rounded-xl px-4 py-2.5 text-[14px]"><Share2 size={16} />{platform === "ios" ? t("Follow the steps below.", "اتبع الخطوات أدناه.") : t("Follow the steps below for your phone.", "اتبع الخطوات أدناه لهاتفك.")}</p>
+          <>
+            <AppBadges isRtl={isRtl} large onOpenPage={() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })} />
+            {platform === "desktop" && (
+              <p className="text-[13px] text-gray-300">{t("On a computer? ", "على الكمبيوتر؟ ")}<a href={`https://wa.me/?text=${encodeURIComponent("https://www.neroufinder.com/app")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-gold underline"><Share2 size={13} />{t("Send the link to your phone on WhatsApp", "أرسل الرابط إلى هاتفك عبر واتساب")}</a></p>
+            )}
+          </>
         )}
         {declined && <p className="text-[13px] text-gray-300">{t("No problem. You can install it any time from here.", "لا بأس. تستطيع تثبيته في أي وقت من هنا.")}</p>}
       </header>
