@@ -165,6 +165,8 @@ import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
 import type { SearchSummary } from "./src/lib/searchConsole.js";
 import { cacheControlFor } from "./src/lib/staticHeaders.js";
+import { addAlert, cleanCriteria, confirmAlert, removeAlert, sweepStore, validEmail, wantedConfirmEmail, wantedMatchEmail } from "./src/lib/wantedAlerts.js";
+import type { WantedStore } from "./src/lib/wantedAlerts.js";
 import { analyseDemand } from "./src/lib/queryGaps.js";
 import type { Demand } from "./src/lib/queryGaps.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
@@ -9798,6 +9800,96 @@ app.get("/api/agents/:id/saved-count", authMiddleware, async (req, res) => {
 // -----------------------------------------------------------------------------
 // SAVED SEARCHES & ALERTS ENDPOINTS (FIX 2)
 // -----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
+// "TELL ME WHEN ONE IS LISTED" (src/lib/wantedAlerts.ts): a visitor whose search finds nothing leaves an email address, confirms it from a
+// link, and gets ONE email when a matching home is published. No account needed; every email can be stopped with one click.
+// -----------------------------------------------------------------------------
+const wantedFile = () => process.env.WANTED_ALERTS_FILE || path.join(uploadsDir, ".wanted-alerts.json");
+let wantedCache: { file: string; store: WantedStore } | null = null;
+
+function wantedStore(): WantedStore {
+  const file = wantedFile();
+  if (!wantedCache || wantedCache.file !== file) {
+    let store: WantedStore = { alerts: [], seen: [] };
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (raw && Array.isArray(raw.alerts) && Array.isArray(raw.seen)) store = raw;
+    } catch { /* nothing saved yet */ }
+    wantedCache = { file, store };
+  }
+  return wantedCache.store;
+}
+
+function saveWanted(): void {
+  if (!wantedCache) return;
+  try { fs.writeFileSync(wantedCache.file, JSON.stringify(wantedCache.store)); } catch (err) { console.error("Could not save the property alerts:", err); }
+}
+
+const wantedOrigin = (req?: { get(name: string): string | undefined; secure?: boolean; headers: Record<string, unknown> }) =>
+  process.env.APP_URL || (req ? requestOrigin(req) : "https://www.neroufinder.com");
+
+function sendWantedEmail(to: string, lang: "en" | "ar", parts: EmailParts, type: string): void {
+  sendMockEmail(to, `[Nerou Finder] ${parts.subject}`, generateNotificationEmailHtml(parts.title, lang === "ar" ? "عزيزي العميل" : "there", parts.body), type);
+}
+
+/** Looks at the homes published now and emails the people who asked for one like it. Returns how many emails it sent. */
+export function runWantedSweep(opts: { db?: DatabaseState; now?: number; origin?: string } = {}): number {
+  const db = opts.db ?? readDb();
+  const now = opts.now ?? Date.now();
+  const origin = opts.origin ?? wantedOrigin();
+  const store = wantedStore();
+  const published = db.properties.filter(p => p.listingStatus === ListingStatus.PUBLISHED && p.verificationStatus === VerificationStatus.APPROVED);
+  const due = sweepStore(store, published, now);
+  for (const { alert, homes } of due) {
+    const stopUrl = `${origin}/api/wanted-alerts/stop?token=${alert.token}`;
+    sendWantedEmail(alert.email, alert.lang, wantedMatchEmail({
+      criteria: alert.criteria, searchUrl: origin, stopUrl,
+      homes: homes.map(h => ({ title: h.title, price: h.price, district: h.district || "", url: `${origin}/properties/${h.id}` }))
+    }), "wanted_alert_match");
+  }
+  saveWanted();
+  return due.length;
+}
+
+app.post("/api/wanted-alerts", publicWriteRateLimiter, (req, res) => {
+  const email = validEmail(req.body?.email);
+  if (!email) return res.status(400).json({ error: "Enter a valid email address." });
+  const criteria = cleanCriteria(req.body?.criteria);
+  if (!criteria) return res.status(400).json({ error: "Choose what you are looking for first: rent or buy, a kind of home, or an area." });
+  if (req.body?.consent !== true) return res.status(400).json({ error: "Please agree to receive the email." });
+  const lang = req.body?.lang === "ar" ? "ar" : "en";
+  const result = addAlert(wantedStore(), { email, lang, criteria }, Date.now(), crypto.randomBytes(18).toString("hex"));
+  if (result.status === "limit") return res.status(429).json({ error: "You already have 3 alerts on this address. Wait for one to arrive, or cancel one from its email." });
+  if (result.status === "full") return res.status(503).json({ error: "Alerts are busy right now. Please try again later." });
+  if (result.status === "created") {
+    const origin = wantedOrigin(req);
+    sendWantedEmail(email, lang, wantedConfirmEmail({
+      criteria, confirmUrl: `${origin}/api/wanted-alerts/confirm?token=${result.alert.token}`, stopUrl: `${origin}/api/wanted-alerts/stop?token=${result.alert.token}`
+    }), "wanted_alert_confirm");
+    saveWanted();
+  }
+  // the same answer whether or not the address was already waiting: nothing here tells a stranger who has an alert
+  res.json({ ok: true });
+});
+
+function wantedPage(res: express.Response, en: string, ar: string, status = 200) {
+  const origin = wantedOrigin();
+  res.status(status).type("html").set("Cache-Control", "no-store").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Nerou Finder</title></head><body style="font-family:system-ui,sans-serif;max-width:480px;margin:15vh auto;padding:0 20px;text-align:center"><h1 style="font-size:22px">${en}</h1><h1 dir="rtl" style="font-size:22px">${ar}</h1><p><a href="${origin}" style="color:#8a6d1c;font-weight:bold">neroufinder.com</a></p></body></html>`);
+}
+
+app.get("/api/wanted-alerts/confirm", (req, res) => {
+  const found = confirmAlert(wantedStore(), String(req.query.token || ""), Date.now());
+  if (!found) return wantedPage(res, "This link is no longer valid.", "هذا الرابط لم يعد صالحاً.", 404);
+  saveWanted();
+  wantedPage(res, "Done. We will email you when a matching property is listed.", "تم. سنراسلك عند إدراج عقار مطابق.");
+});
+
+app.get("/api/wanted-alerts/stop", (req, res) => {
+  const removed = removeAlert(wantedStore(), String(req.query.token || ""));
+  if (removed) saveWanted();
+  wantedPage(res, "Your alert is cancelled and your address is removed.", "أُلغي التنبيه وحُذف عنوانك.");
+});
+
 app.post("/api/saved-searches", authMiddleware, async (req, res) => {
   const { name, filters } = req.body;
   const authReq = req as AuthenticatedRequest;
@@ -11608,6 +11700,11 @@ async function startServer() {
   setInterval(crmSweep, 60 * 60 * 1000);
 
   // Google Search Console results, once a day when the owner has connected it (Google's figures change daily).
+  // "Tell me when one is listed": every 10 minutes, email the people whose wanted home was just published.
+  const wantedSweep = () => { try { runWantedSweep(); } catch (err) { console.error("Property alert sweep failed:", err); } };
+  setTimeout(wantedSweep, 60 * 1000);
+  setInterval(wantedSweep, 10 * 60 * 1000);
+
   searchConsoleState(); // reads the saved results now, which also switches on the pages real searches asked for
   const searchSweep = () => {
     const last = Date.parse(searchConsoleState().fetchedAt || "");

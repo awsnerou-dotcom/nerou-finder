@@ -114,6 +114,7 @@ import { STATIC_TAB_PATHS, staticTabForPath, type VisitorTab } from "../routes.j
 import { stripLang, withLang, parseLandingPath, areaSlug, TYPE_GROUPS, listingTitle as listingSeoTitle } from "../lib/seo.js";
 import { homeTitle, listingTitle } from "../lib/pageTitle.js";
 import { areaOptions, areaListingCount, withDescendants } from "../lib/locations.js";
+import WantedAlertBox from "./WantedAlertBox.js";
 import { priceDrop, listedDaysAgo, isNewListing, listedLabel, NEW_LISTING_DAYS } from "../lib/propertySearch.js";
 import { isBelowMarket } from "../lib/marketPosition.js";
 import type { AgentPerformance } from "../lib/agentPerformance.js";
@@ -1674,6 +1675,21 @@ export default function VisitorExperience({
               ? "جرّب تعديل معايير البحث أو تصفح جميع الفئات لاكتشاف فرص جديدة."
               : "Try adjusting your search filters or browse all categories to discover new opportunities."}
           </p>
+          {(transType || propType || selectedArea) && !debouncedSearchQuery && (
+            <WantedAlertBox
+              isRtl={isRtl}
+              defaultEmail={currentUser?.email || ""}
+              criteria={{
+                transactionType: transType || undefined,
+                propertyType: propType || undefined,
+                districts: selectedArea ? withDescendants(locations, selectedArea).map(l => l.name) : undefined,
+                bedrooms: beds.startsWith("=") ? Number(beds.slice(1)) : undefined,
+                minBedrooms: beds && !beds.startsWith("=") ? Number(beds) : undefined,
+                minPrice: minPrice ? Number(minPrice) : undefined,
+                maxPrice: maxPrice ? Number(maxPrice) : undefined
+              }}
+            />
+          )}
         </div>
       ) : viewFormat === "MAP" ? (
         <InteractiveMap
