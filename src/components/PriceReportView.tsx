@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, BarChart3, Building2, ChevronDown, MapPin, Ruler, Scale, Search, TrendingUp, X } from "lucide-react";
 import type { Property } from "../types.js";
-import { bedroomsLabel, parseReportPath, qar, reportPath, reportText, roundedFigure } from "../lib/priceReports.js";
+import { bedroomsLabel, parseReportPath, qar, reportLabel, reportPath, reportText, roundedFigure } from "../lib/priceReports.js";
 import type { PriceReport } from "../lib/priceReports.js";
 import EmbedCode from "./EmbedCode.js";
 import { PRICE_BADGE, priceBadgeSnippet } from "../lib/badges.js";
@@ -17,6 +17,8 @@ import { PRICE_BADGE, priceBadgeSnippet } from "../lib/badges.js";
 interface Payload {
   report: PriceReport;
   country: PriceReport | null;
+  /** for a kind of home in a place: the report of every home in that place */
+  parent?: PriceReport | null;
   areas: { slug: string; district: string; districtAr: string; median: number; count: number }[];
   counterpart: string | null;
   listings: Property[];
@@ -56,7 +58,7 @@ export default function PriceReportView({
     return () => { cancelled = true; };
   }, [parsed]);
 
-  const text = useMemo(() => (data ? reportText(data.report, isRtl ? "ar" : "en", { year: new Date().getFullYear(), country: data.country && data.country.slug !== data.report.slug ? data.country : undefined }) : null), [data, isRtl]);
+  const text = useMemo(() => (data ? reportText(data.report, isRtl ? "ar" : "en", { year: new Date().getFullYear(), country: data.country && data.country.slug !== data.report.slug ? data.country : undefined, parent: data.parent || undefined }) : null), [data, isRtl]);
 
   useEffect(() => {
     if (!text) return;
@@ -191,13 +193,18 @@ export default function PriceReportView({
         </div>
       </section>
 
-      {(data.counterpart || (r.scope === "area" && data.areas.length > 0)) && (
+      {(data.counterpart || data.parent || (r.scope === "area" && data.areas.length > 0)) && (
         <section className="space-y-3">
           <h2 className="font-serif text-lg font-semibold text-ink">{t("Keep exploring", "تابع الاستكشاف")}</h2>
           <div className="flex flex-wrap gap-2">
             {data.counterpart && (
               <button type="button" onClick={() => onOpenReport(data.counterpart!)} className="px-4 py-2 rounded-xl border border-gold/60 bg-gold-soft/40 text-[13px] font-semibold text-gold-active hover:bg-gold-soft cursor-pointer transition-colors">
-                {rent ? t(`Property prices in ${name}`, `أسعار العقارات في ${name}`) : t(`Average rent in ${name}`, `متوسط الإيجار في ${name}`)}
+                {r.segment ? t("Same home, ", "نفس العقار، ") + (rent ? t("for sale", "للبيع") : t("for rent", "للإيجار")) : rent ? t(`Property prices in ${name}`, `أسعار العقارات في ${name}`) : t(`Average rent in ${name}`, `متوسط الإيجار في ${name}`)}
+              </button>
+            )}
+            {r.segment && data.parent && (
+              <button type="button" onClick={() => onOpenReport(reportPath(data.parent!.deal, data.parent!.slug))} className="px-4 py-2 rounded-xl border border-border bg-surface text-[13px] font-semibold text-ink hover:bg-surface-2 cursor-pointer transition-colors">
+                {reportLabel(data.parent, isRtl ? "ar" : "en")}
               </button>
             )}
             {r.scope === "area" && (
@@ -212,7 +219,7 @@ export default function PriceReportView({
         </section>
       )}
 
-      <details className="bg-surface rounded-2xl border border-border shadow-card px-5 py-4" data-testid="price-badge">
+      {!r.segment && <details className="bg-surface rounded-2xl border border-border shadow-card px-5 py-4" data-testid="price-badge">
         <summary className="cursor-pointer font-semibold text-[14px] text-ink">{t("Show this figure on your website, free", "اعرض هذا الرقم في موقعك مجاناً")}</summary>
         <div className="mt-3 space-y-3">
           <p className="text-[13px] text-ink-muted">{t("Paste the code into your page. The picture updates by itself as listings change.", "الصق الكود في صفحتك. تتحدّث الصورة وحدها مع تغيّر العقارات.")}</p>
@@ -220,7 +227,7 @@ export default function PriceReportView({
             preview={`/badge/price/${rent ? "rent" : "sale"}-${r.slug}.svg${isRtl ? "?lang=ar" : ""}`}
             code={priceBadgeSnippet(window.location.origin, r.deal, r.slug, reportPath(r.deal, r.slug), isRtl ? "ar" : "en")} />
         </div>
-      </details>
+      </details>}
 
       <p className="text-[12px] text-ink-faint pb-8">{t("Figures come from the listings live now on Nerou Finder. They are asking prices, not completed deals.", "الأرقام من الإعلانات المنشورة الآن على نيرو فايندر، وهي أسعار معروضة وليست صفقات مكتملة.")}{r.updated ? ` ${t("Last updated", "آخر تحديث")}: ${r.updated}.` : ""}</p>
     </>

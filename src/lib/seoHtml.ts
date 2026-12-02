@@ -367,7 +367,7 @@ export function reportBodyHtml(i: {
     <h2>${ar ? "أسئلة شائعة" : "Frequently asked questions"}</h2>
     ${text.faq.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join("\n    ")}
     ${i.links.length ? `<section><h2>${ar ? "ابحث في العقارات" : "Browse listings"}</h2>${linkList(i.links, lang)}</section>` : ""}
-    ${i.related.length ? `<section><h2>${ar ? "مناطق أخرى" : "Other areas"}</h2>${linkList(i.related, lang)}</section>` : ""}
+    ${i.related.length ? `<section><h2>${ar ? (r.segment ? "تقارير أسعار ذات صلة" : "مناطق أخرى") : (r.segment ? "Related price reports" : "Other areas")}</h2>${linkList(i.related, lang)}</section>` : ""}
     <p>${ar ? "الأرقام من الإعلانات المنشورة الآن على نيرو فايندر، وهي أسعار معروضة وليست صفقات مكتملة." : "Figures come from the listings live now on Nerou Finder. They are asking prices, not completed deals."}${r.updated ? ` ${ar ? "آخر تحديث" : "Last updated"}: ${esc(r.updated)}.` : ""}</p>
   </main>`;
 }

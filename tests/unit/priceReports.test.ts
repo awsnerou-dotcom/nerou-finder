@@ -138,3 +138,68 @@ describe("small helpers", () => {
     expect(bedroomsLabel(3, "ar")).toBe("3 غرف نوم");
   });
 });
+
+describe("one kind of home in one place", () => {
+  const villa = (district: string, price: number, over: Record<string, unknown> = {}) => listing(district, price, { propertyType: "VILLA", bedrooms: 4, ...over });
+  const stock = [
+    ...[6000, 7000, 8000].map(p => listing("Lusail", p, { bedrooms: 1 })),
+    ...[9000, 10000, 11000, 12000].map(p => listing("Lusail", p, { bedrooms: 2 })),
+    ...[20000, 22000, 24000].map(p => villa("Al Waab", p)),
+    listing("Al Waab", 9500, { bedrooms: 2 }), // so the villas are only some of Al Waab's homes
+    ...[15000, 16000].map(p => villa("Al Sadd", p)),
+    ...[21000].map(p => villa("Al Gharrafa", p))
+  ];
+  const reports = buildPriceReports(stock);
+  const seg = (deal: "RENT" | "SALE", slug: string) => findReport(reports, deal, slug);
+
+  it("makes a page per size and kind where there are enough listings, and none where there are too few", () => {
+    expect(seg("RENT", "1-bedroom-apartment-in-lusail")).toMatchObject({ scope: "segment", count: 3, areaSlug: "lusail", segment: { beds: 1, type: "apartment" } });
+    expect(seg("RENT", "2-bedroom-apartment-in-lusail")?.count).toBe(4);
+    expect(seg("RENT", "4-bedroom-villa-in-al-waab")?.count).toBe(3);
+    expect(seg("RENT", "4-bedroom-villa-in-al-sadd")).toBeUndefined(); // two listings
+  });
+
+  it("makes a whole-country page only when it adds listings beyond its places", () => {
+    // 6 villas across three places: the country page is new; the 3-listing places are covered by their own
+    expect(seg("RENT", "4-bedroom-villa-in-qatar")?.count).toBe(6);
+    // every 1-bedroom is in Lusail: the country page would show the same listings as the Lusail one
+    expect(seg("RENT", "1-bedroom-apartment-in-qatar")).toBeUndefined();
+  });
+
+  it("never repeats a page that shows the very same listings as the whole area", () => {
+    const only = [6000, 7000, 8000].map(p => listing("Lusail", p, { bedrooms: 2 }));
+    expect(buildPriceReports(only).some(r => r.scope === "segment")).toBe(false);
+  });
+
+  it("keeps the figures to that kind of home only, and rent apart from sale", () => {
+    expect(seg("RENT", "2-bedroom-apartment-in-lusail")).toMatchObject({ median: 10500, min: 9000, max: 12000, byBedrooms: [], byType: [] });
+    expect(buildPriceReports(stock).filter(r => r.deal === "SALE")).toEqual([]);
+  });
+
+  it("has its own address, and the addresses of places are unchanged", () => {
+    expect(reportPath("RENT", "2-bedroom-apartment-in-lusail")).toBe("/average-rent-2-bedroom-apartment-in-lusail");
+    expect(reportPath("SALE", "4-bedroom-villa-in-al-waab")).toBe("/property-prices-4-bedroom-villa-in-al-waab");
+    expect(reportPath("RENT", "lusail")).toBe("/average-rent-in-lusail");
+    expect(parseReportPath("/average-rent-2-bedroom-apartment-in-lusail")).toEqual({ deal: "RENT", slug: "2-bedroom-apartment-in-lusail" });
+    expect(parseReportPath("/property-prices-4-bedroom-villa-in-al-waab/")).toEqual({ deal: "SALE", slug: "4-bedroom-villa-in-al-waab" });
+    expect(parseReportPath("/average-rent-in-al-waab")).toEqual({ deal: "RENT", slug: "al-waab" });
+    expect(parseReportPath("/average-rent-9-bedroom-castle-in-lusail")).toBeNull();
+    expect(parseReportPath("/average-rent-2-bedroom-apartment")).toBeNull();
+  });
+
+  it("says what the page is about, in both languages, with a figure compared to the whole place", () => {
+    const r = seg("RENT", "2-bedroom-apartment-in-lusail")!;
+    const parent = findReport(reports, "RENT", "lusail");
+    const en = reportText(r, "en", { year: 2026, parent });
+    expect(en.h1).toBe("Rent of a 2-bedroom apartment in Lusail");
+    expect(en.title).toContain("2-bedroom apartment in Lusail");
+    expect(en.title.length).toBeLessThanOrEqual(62);
+    expect(en.intro).toContain("QAR 10,500");
+    expect(en.faq.map(f => f.q).join(" ")).toContain("more expensive than the usual home in Lusail");
+    expect(en.breadcrumbs.map(b => b.path)).toEqual(["/", "/average-rent-in-qatar", "/average-rent-in-lusail", "/average-rent-2-bedroom-apartment-in-lusail"]);
+    const ar = reportText(r, "ar", { year: 2026, parent });
+    expect(ar.h1).toContain("شقة بغرفتي نوم");
+    expect(ar.h1).toContain("لوسيل");
+    expect(ar.intro).not.toMatch(/undefined|NaN/);
+  });
+});

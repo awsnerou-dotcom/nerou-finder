@@ -10,7 +10,7 @@ import { priceProblem } from "./dataGuard.js";
 import { dealOf } from "./marketComparison.js";
 import type { Deal } from "./marketComparison.js";
 import { monthlyPrice } from "./priceCheck.js";
-import { areaNameFor, areaSlug } from "./seo.js";
+import { areaNameFor, areaSlug, fitTitle } from "./seo.js";
 import type { Lang } from "./seo.js";
 import { percentile } from "./valuation.js";
 
@@ -21,9 +21,23 @@ export interface ReportListing { id: string; title: string; price: number; area:
 export interface BedroomRow { bedrooms: number; count: number; median: number; min: number; max: number }
 export interface TypeRow { type: string; count: number; median: number }
 
+/**
+ * A report can also be about one kind of home in one place ("2-bedroom apartments in Al Sadd"). People search for exactly that, and the
+ * figure for it is far more useful than an average over every kind of home. Same rule as every report: it exists only with enough real
+ * listings, and never when it would repeat a page that shows the very same listings.
+ */
+export type SegmentType = "apartment" | "villa";
+export interface Segment { beds: number; type: SegmentType }
+export const SEGMENT_TYPES: Record<SegmentType, string[]> = { apartment: ["APARTMENT", "HOTEL_APARTMENT"], villa: ["VILLA"] };
+export const SEGMENT_BEDS = [1, 2, 3, 4, 5, 6];
+const SEGMENT_SLUG = /^(\d)-bedroom-(apartment|villa)-in-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
 export interface PriceReport {
   deal: Deal;
-  scope: "area" | "country";
+  scope: "area" | "country" | "segment";
+  /** only for scope "segment": the kind of home, and the place it is about ("qatar" for the whole country) */
+  segment?: Segment;
+  areaSlug?: string;
   slug: string;
   district: string;
   districtAr: string;
@@ -94,7 +108,7 @@ function newest(list: Property[]): string | null {
   return days.length ? days[days.length - 1] : null;
 }
 
-function makeReport(deal: Deal, list: Property[], base: { scope: "area" | "country"; slug: string; district: string; districtAr: string; city: string }): PriceReport {
+function makeReport(deal: Deal, list: Property[], base: { scope: PriceReport["scope"]; slug: string; district: string; districtAr: string; city: string }): PriceReport {
   const cheapest = [...list]
     .sort((a, b) => monthlyPrice(a) - monthlyPrice(b))
     .slice(0, 3)
@@ -126,16 +140,49 @@ export function buildPriceReports(properties: Property[], locations: LocationIte
       const name = areaNameFor(typed, locations); // the listed spelling when there is one ("Al Waab" for "Alwaab")
       out.push(makeReport(deal, list, { scope: "area", slug, district: name.en, districtAr: name.ar, city: mostCommon(list.map(p => norm(p.city))) }));
     }
+
+    // one kind of home in one place: the place first, the whole country after, and never a page that shows the same listings as another
+    const signature = (list: Property[]) => list.map(p => p.id).sort().join("|");
+    const seen = new Set<string>([signature(ofDeal), ...[...groups.values()].map(signature)]);
+    for (const type of Object.keys(SEGMENT_TYPES) as SegmentType[]) {
+      for (const beds of SEGMENT_BEDS) {
+        const kind = ofDeal.filter(p => SEGMENT_TYPES[type].includes(p.propertyType as unknown as string) && p.bedrooms === beds);
+        const byArea = new Map<string, Property[]>();
+        for (const p of kind) {
+          const slug = areaSlug(norm(p.district));
+          if (!slug || slug === COUNTRY_SLUG) continue;
+          byArea.set(slug, [...(byArea.get(slug) || []), p]);
+        }
+        const places = [...byArea.entries()].map(([slug, list]) => ({ slug, list }));
+        places.push({ slug: COUNTRY_SLUG, list: kind });
+        for (const { slug, list } of places) {
+          if (list.length < REPORT_MIN_LISTINGS) continue;
+          const sig = signature(list);
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          const country = slug === COUNTRY_SLUG;
+          const name = country ? { en: "Qatar", ar: "قطر" } : areaNameFor(mostCommon(list.map(p => norm(p.district))), locations);
+          out.push({
+            ...makeReport(deal, list, { scope: "segment", slug: `${beds}-bedroom-${type}-in-${slug}`, district: name.en, districtAr: name.ar, city: country ? "Qatar" : mostCommon(list.map(p => norm(p.city))) }),
+            byBedrooms: [], byType: [], segment: { beds, type }, areaSlug: slug
+          });
+        }
+      }
+    }
   }
   return out;
 }
 
 export function reportPath(deal: Deal, slug: string): string {
-  return deal === "RENT" ? `/average-rent-in-${slug}` : `/property-prices-in-${slug}`;
+  // "2-bedroom-apartment-in-al-sadd" is a page of its own: /average-rent-2-bedroom-apartment-in-al-sadd
+  const sized = SEGMENT_SLUG.test(slug);
+  return deal === "RENT" ? (sized ? `/average-rent-${slug}` : `/average-rent-in-${slug}`) : (sized ? `/property-prices-${slug}` : `/property-prices-in-${slug}`);
 }
 
 export function parseReportPath(path: string): { deal: Deal; slug: string } | null {
-  const m = /^\/(average-rent-in|property-prices-in)-([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
+  const sized = /^\/(average-rent|property-prices)-(\d-bedroom-(?:apartment|villa)-in-[a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
+  if (sized && SEGMENT_SLUG.test(sized[2])) return { deal: sized[1] === "average-rent" ? "RENT" : "SALE", slug: sized[2] };
+  const m =/^\/(average-rent-in|property-prices-in)-([a-z0-9]+(?:-[a-z0-9]+)*)\/?$/.exec(path);
   if (!m) return null;
   return { deal: m[1] === "average-rent-in" ? "RENT" : "SALE", slug: m[2] };
 }
@@ -171,7 +218,78 @@ export function bedroomsLabel(b: number, lang: Lang): string {
   return b === 1 ? "1 bedroom" : `${b} bedrooms`;
 }
 
-export function reportText(r: PriceReport, lang: Lang, o: { year: number; country?: PriceReport }): ReportText {
+/** "2-bedroom apartment" / «شقة بغرفتي نوم» */
+export function segmentLabel(s: Segment, lang: Lang): string {
+  if (lang === "en") return `${s.beds}-bedroom ${s.type}`;
+  const home = s.type === "apartment" ? "شقة" : "فيلا";
+  return `${home} ${s.beds === 1 ? "بغرفة نوم واحدة" : s.beds === 2 ? "بغرفتي نوم" : `بـ ${s.beds} غرف نوم`}`;
+}
+
+/** The name of a report page as a link: "Average rent in Al Sadd" or "Average rent of a 2-bedroom apartment in Al Sadd". */
+export function reportLabel(r: PriceReport, lang: Lang): string {
+  const ar = lang === "ar";
+  const rent = r.deal === "RENT";
+  const place = ar ? r.districtAr : r.district;
+  if (r.segment) return ar ? `${rent ? "إيجار" : "سعر"} ${segmentLabel(r.segment, lang)} في ${place}` : `${rent ? "Rent" : "Price"} of a ${segmentLabel(r.segment, lang)} in ${place}`;
+  if (r.scope === "country") return ar ? (rent ? "متوسط الإيجار في قطر" : "أسعار العقارات في قطر") : (rent ? "Average rent in Qatar" : "Property prices in Qatar");
+  return ar ? (rent ? `متوسط الإيجار في ${place}` : `أسعار العقارات في ${place}`) : (rent ? `Average rent in ${place}` : `Property prices in ${place}`);
+}
+
+function segmentText(r: PriceReport, lang: Lang, o: { year: number; country?: PriceReport; parent?: PriceReport }): ReportText {
+  const ar = lang === "ar";
+  const rent = r.deal === "RENT";
+  const seg = segmentLabel(r.segment!, lang);
+  const place = ar ? r.districtAr : r.district;
+  const where = `${seg} ${ar ? "في" : "in"} ${place}`;
+  const typical = qar(roundedFigure(r.deal, r.median));
+  const per = rent ? (ar ? " شهرياً" : " a month") : "";
+  const lo = qar(roundedFigure(r.deal, r.p25));
+  const hi = qar(roundedFigure(r.deal, r.p75));
+  const min = qar(roundedFigure(r.deal, r.min));
+  const max = qar(roundedFigure(r.deal, r.max));
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  const title = ar
+    ? fitTitle(rent ? `إيجار ${where} (${o.year}): المتوسط والأسعار` : `سعر ${where} (${o.year}): المتوسط والأسعار`, "نيرو فايندر")
+    : fitTitle(rent ? `Rent of a ${where} (${o.year}): Average Price` : `Price of a ${where} (${o.year}): Average Asking Price`, "Nerou Finder");
+  const h1 = ar ? (rent ? `إيجار ${where}` : `سعر ${where}`) : cap(rent ? `rent of a ${where}` : `price of a ${where}`);
+  const description = ar
+    ? `${rent ? "الإيجار المعتاد" : "السعر المعتاد"} ل${where} هو ${typical}${per}، من ${r.count} عقارات معروضة الآن. المدى المعتاد وأرخص المعروض حالياً.`
+    : `The typical ${rent ? "rent" : "asking price"} for a ${where} is ${typical}${per}, from ${r.count} live listings. See the usual range and the cheapest available now.`;
+  const sqm = r.medianPerSqm !== null ? qar(r.medianPerSqm) : null;
+  const intro = ar
+    ? `بناءً على ${r.count} عقارات معروضة من وسطاء موثّقي الرخصة، ${rent ? "الإيجار المعتاد" : "السعر المعتاد"} ل${where} هو ${typical}${per}. معظم العقارات بين ${lo} و${hi}، ويمتد النطاق من ${min} إلى ${max}.${sqm ? ` وهذا يعادل نحو ${sqm} للمتر المربع${rent ? " شهرياً" : ""}.` : ""}`
+    : `Based on ${r.count} live listings from licence-verified agents, the typical ${rent ? "rent" : "asking price"} for a ${where} is ${typical}${per}. Most sit between ${lo} and ${hi}, and the range runs from ${min} to ${max}.${sqm ? ` That is about ${sqm} per square metre${rent ? " per month" : ""}.` : ""}`;
+
+  const faq: { q: string; a: string }[] = [];
+  faq.push(ar
+    ? { q: `كم ${rent ? "إيجار" : "سعر"} ${where}؟`, a: `${rent ? "الإيجار المعتاد" : "السعر المعتاد"} ${typical}${per} (من ${r.count} عقارات معروضة)، ومعظمها بين ${lo} و${hi}.` }
+    : { q: `How much is a ${where} ${rent ? "to rent" : "to buy"}?`, a: `The typical ${rent ? "rent" : "asking price"} is ${typical}${per}, from ${r.count} live listings. Most are between ${lo} and ${hi}.` });
+  const parent = o.parent;
+  if (parent && parent.median > 0) {
+    const diff = Math.round(((r.median - parent.median) / parent.median) * 100);
+    const parentName = ar ? parent.districtAr : parent.district;
+    const word = Math.abs(diff) < 3 ? (ar ? "قريب من" : "close to") : diff > 0 ? (ar ? `أعلى بنحو ${diff}% من` : `about ${diff}% above`) : (ar ? `أقل بنحو ${Math.abs(diff)}% من` : `about ${Math.abs(diff)}% below`);
+    faq.push(ar
+      ? { q: `هل ${where} أغلى من المعتاد في ${parentName}؟`, a: `${rent ? "الإيجار المعتاد" : "السعر المعتاد"} لها ${word} المعتاد لكل العقارات في ${parentName} (${qar(roundedFigure(parent.deal, parent.median))}${per}).` }
+      : { q: `Is a ${where} more expensive than the usual home in ${parentName}?`, a: `Its typical ${rent ? "rent" : "price"} is ${word} the usual figure for all homes in ${parentName} (${qar(roundedFigure(parent.deal, parent.median))}${per}).` });
+  }
+  faq.push(ar
+    ? { q: "من أين تأتي هذه الأرقام؟", a: "من الإعلانات المنشورة الآن على نيرو فايندر لدى وسطاء موثّقي الرخصة، وتتغير بتغير الإعلانات. هي أسعار معروضة وليست أسعار صفقات مكتملة." }
+    : { q: "Where do these numbers come from?", a: "From the listings live now on Nerou Finder from licence-verified agents, so they change as listings change. They are asking prices, not completed deals." });
+
+  const crumbBase = { name: reportLabel({ ...r, segment: undefined, scope: "country", districtAr: "قطر", district: "Qatar" }, lang), path: reportPath(r.deal, COUNTRY_SLUG) };
+  const breadcrumbs = [
+    { name: ar ? "الرئيسية" : "Home", path: "/" },
+    crumbBase,
+    ...(parent && parent.scope === "area" ? [{ name: reportLabel(parent, lang), path: reportPath(parent.deal, parent.slug) }] : []),
+    { name: where, path: reportPath(r.deal, r.slug) }
+  ];
+  return { title, description, h1, intro, faq, breadcrumbs };
+}
+
+export function reportText(r: PriceReport, lang: Lang, o: { year: number; country?: PriceReport; parent?: PriceReport }): ReportText {
+  if (r.segment) return segmentText(r, lang, o);
   const ar = lang === "ar";
   const rent = r.deal === "RENT";
   const name = ar ? r.districtAr : r.district;

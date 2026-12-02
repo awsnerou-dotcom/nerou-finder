@@ -168,7 +168,7 @@ import { cacheControlFor } from "./src/lib/staticHeaders.js";
 import { analyseDemand } from "./src/lib/queryGaps.js";
 import type { Demand } from "./src/lib/queryGaps.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
-import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
+import { buildPriceReports, findReport, parseReportPath, reportLabel, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
 import { cleanPin, hasExactPin, inBounds, parseBounds, PLACEHOLDER_PIN } from "./src/lib/mapPin.js";
 import { publicPlan } from "./src/data/plans.js";
@@ -2500,6 +2500,7 @@ app.get("/api/price-reports/:deal/:slug", (req, res) => {
   res.json({
     report,
     country: findReport(reports, deal, COUNTRY_SLUG) || null,
+    parent: report.segment && report.areaSlug ? findReport(reports, deal, report.areaSlug) || null : null,
     areas: reports.filter(r => r.deal === deal && r.scope === "area" && r.slug !== report.slug).sort((a, b) => b.count - a.count).slice(0, 12)
       .map(r => ({ slug: r.slug, district: r.district, districtAr: r.districtAr, median: r.median, count: r.count })),
     counterpart: findReport(reports, deal === "RENT" ? "SALE" : "RENT", report.slug) ? reportPath(deal === "RENT" ? "SALE" : "RENT", report.slug) : null,
@@ -10478,19 +10479,36 @@ export function renderLandingPage(db: DatabaseState, landing: Landing, lang: Seo
 export function renderReportPage(db: DatabaseState, reports: PriceReport[], report: PriceReport, lang: SeoLang, origin: string, shell: string): string {
   const year = new Date().getFullYear();
   const country = findReport(reports, report.deal, COUNTRY_SLUG);
-  const text = reportText(report, lang, { year, country: country && country !== report ? country : undefined });
+  // a kind of home in a place is compared with every home in that place
+  const parent = report.segment && report.areaSlug ? findReport(reports, report.deal, report.areaSlug) : undefined;
+  const text = reportText(report, lang, { year, country: country && country !== report ? country : undefined, parent });
   const path = reportPath(report.deal, report.slug);
   const alternates = { en: `${origin}${path}`, ar: `${origin}${withLang(path, "ar")}` };
   const url = lang === "ar" ? alternates.ar : alternates.en;
   const cheapestIds = new Set(report.cheapest.map(c => c.id));
   const listings = db.properties.filter(p => cheapestIds.has(p.id)).sort((a, b) => a.price - b.price);
 
-  const sameDeal = reports.filter(r => r.deal === report.deal && r.scope === "area" && r.slug !== report.slug).sort((a, b) => b.count - a.count).slice(0, 10);
-  const related = sameDeal.map(r => ({ path: reportPath(r.deal, r.slug), label: lang === "ar" ? (report.deal === "RENT" ? `متوسط الإيجار في ${r.districtAr}` : `أسعار العقارات في ${r.districtAr}`) : (report.deal === "RENT" ? `Average rent in ${r.district}` : `Property prices in ${r.district}`) }));
+  // for a kind of home: the other sizes and kinds in the same place; for a place: the other places
+  const sameDeal = report.segment
+    ? reports.filter(r => r.deal === report.deal && r.segment && r.areaSlug === report.areaSlug && r.slug !== report.slug).sort((a, b) => b.count - a.count).slice(0, 10)
+    : reports.filter(r => r.deal === report.deal && r.scope === "area" && r.slug !== report.slug).sort((a, b) => b.count - a.count).slice(0, 10);
+  const related = sameDeal.map(r => ({ path: reportPath(r.deal, r.slug), label: reportLabel(r, lang) }));
   const other = findReport(reports, report.deal === "RENT" ? "SALE" : "RENT", report.slug);
-  if (other) related.unshift({ path: reportPath(other.deal, other.slug), label: lang === "ar" ? (other.deal === "RENT" ? `متوسط الإيجار في ${other.districtAr}` : `أسعار العقارات في ${other.districtAr}`) : (other.deal === "RENT" ? `Average rent in ${other.district}` : `Property prices in ${other.district}`) });
-  if (report.scope === "area") related.push({ path: reportPath(report.deal, COUNTRY_SLUG), label: lang === "ar" ? (report.deal === "RENT" ? "متوسط الإيجار في قطر" : "أسعار العقارات في قطر") : (report.deal === "RENT" ? "Average rent in Qatar" : "Property prices in Qatar") });
+  if (other) related.unshift({ path: reportPath(other.deal, other.slug), label: reportLabel(other, lang) });
+  if (parent) related.unshift({ path: reportPath(parent.deal, parent.slug), label: reportLabel(parent, lang) });
+  if (report.scope === "area" || report.segment) related.push({ path: reportPath(report.deal, COUNTRY_SLUG), label: lang === "ar" ? (report.deal === "RENT" ? "متوسط الإيجار في قطر" : "أسعار العقارات في قطر") : (report.deal === "RENT" ? "Average rent in Qatar" : "Property prices in Qatar") });
+  // a place links down to the sizes it has pages for (the pages link up to it above)
+  if (!report.segment) {
+    for (const r of reports.filter(x => x.deal === report.deal && x.segment && x.areaSlug === report.slug).sort((a, b) => b.count - a.count).slice(0, 8)) related.push({ path: reportPath(r.deal, r.slug), label: reportLabel(r, lang) });
+  }
   const links: { path: string; label: string }[] = [];
+  if (report.segment) {
+    const wantedType = report.segment.type === "apartment" ? "apartments" : "villas";
+    const tx = report.deal === "RENT" ? "rent" : "sale";
+    const all = buildLandingPages(db.properties).filter(l => l.indexable && l.spec.tx === tx && l.spec.type === wantedType && (report.areaSlug === COUNTRY_SLUG ? !l.spec.area : l.spec.area === report.areaSlug));
+    const landing = all.find(l => l.spec.beds === report.segment!.beds) || all.find(l => !l.spec.beds);
+    if (landing) links.push({ path: landing.path, label: landingLabel(landing, lang, db.locations) });
+  }
   if (report.scope === "area") {
     const landing = buildLandingPages(db.properties).find(l => l.indexable && l.spec.area === report.slug && !l.spec.type && l.spec.tx === (report.deal === "RENT" ? "rent" : "sale"));
     if (landing) links.push({ path: landing.path, label: landingLabel(landing, lang, db.locations) });
