@@ -63,7 +63,7 @@ self.addEventListener("fetch", (event) => {
 // pressing the notification opens the page it names, in the installed app if there is one.
 self.addEventListener("push", (event) => {
   let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
   const title = typeof data.title === "string" && data.title ? data.title : "Nerou Finder";
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -80,7 +80,7 @@ self.addEventListener("notificationclick", (event) => {
   const raw = (event.notification.data && event.notification.data.url) || "/";
   // only ever open a page of this site
   let target = "/";
-  try { const u = new URL(raw, self.location.origin); if (u.origin === self.location.origin) target = u.pathname + u.search; } catch (e) { target = "/"; }
+  try { const u = new URL(raw, self.location.origin); if (u.origin === self.location.origin) target = u.pathname + u.search; } catch { target = "/"; }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       for (const w of windows) {
