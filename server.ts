@@ -173,6 +173,9 @@ import type { Demand } from "./src/lib/queryGaps.js";
 import { engineStatus, ensureJobRows, flagOn, loadFlags, runDueJobs, runJob, setEngineHooks, setFlag } from "./server-seo-engine.js";
 import { JOBS, engineKilled, isAvailableFlag, isKnownFlag } from "./src/lib/seoEngine.js";
 import { cleanTouch } from "./src/lib/attribution.js";
+import { loadPageBlocks, pageHidden, pageRetired } from "./server-seo-pipeline.js";
+import { parentSpec } from "./src/lib/seoPages.js";
+import { registerSeoAdminRoutes } from "./server-seo-admin.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportLabel, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -10778,8 +10781,22 @@ app.use((req, res, next) => {
       if (pages.some(l => l.path === target)) return res.redirect(301, withLang(target, parsed.lang));
     }
     const landing = pages.find(l => l.path === landingPath(parsed.spec));
-    if (!landing) return next(); // nothing to show here: a genuine 404
-    return res.type("html").set("Cache-Control", "no-cache").send(renderLandingPage(db, landing, parsed.lang, origin, shell));
+    if (!landing) {
+      // A page the engine closed because its homes are gone is sent to its parent (the same search with fewer words) instead of a dead end.
+      if (flagOn("page_engine_auto_publish") && pageRetired(raw)) {
+        let spec = parsed.spec;
+        for (let i = 0; i < 3; i++) {
+          spec = parentSpec(spec);
+          if (pages.some(l => l.path === landingPath(spec))) return res.redirect(301, withLang(landingPath(spec), parsed.lang));
+        }
+        return res.redirect(301, withLang("/", parsed.lang));
+      }
+      return next(); // nothing to show here: a genuine 404
+    }
+    let landingHtml = renderLandingPage(db, landing, parsed.lang, origin, shell);
+    // A page that is waiting, in review or switched off by the engine stays reachable but is kept out of search results.
+    if (flagOn("page_engine_auto_publish") && pageHidden(raw)) landingHtml = landingHtml.replace(/(<meta name="robots" content=")index,follow/, "$1noindex,follow");
+    return res.type("html").set("Cache-Control", "no-cache").send(landingHtml);
   }
 
   const wanted = parseReportPath(p);
@@ -10888,11 +10905,11 @@ const profileHandler = (kind: ProfileKind): express.RequestHandler => (req, res,
 app.get("/agents/:slug", profileHandler("agents"));
 app.get("/agencies/:slug", profileHandler("agencies"));
 
-app.get("/sitemap.xml", (req, res) => {
-  const db = readDb();
-  const origin = requestOrigin(req);
-  type Entry = { path: string; lastmod?: string; hasAr: boolean };
-  const entries: Entry[] = [];
+type SitemapEntry = { path: string; lastmod?: string; hasAr: boolean };
+
+/** Every address the sitemap lists (each one in English and in Arabic), without repeats. */
+function sitemapEntries(db: DatabaseState): SitemapEntry[] {
+  const entries: SitemapEntry[] = [];
   for (const p of Object.keys(SEO_PAGES)) entries.push({ path: p, hasAr: true });
   entries.push({ path: "/area-guides", hasAr: true });
   entries.push({ path: GUIDES_PATH, hasAr: true, lastmod: GUIDES.map(g => g.updated).sort().pop() });
@@ -10913,14 +10930,43 @@ app.get("/sitemap.xml", (req, res) => {
   }
   for (const l of buildLandingPages(db.properties)) {
     if (!l.indexable) continue;
+    if (flagOn("page_engine_auto_publish") && pageHidden(l.path)) continue; // the engine is holding this page back
     const newest = l.listings.map(p => (p.updatedDate || p.createdDate || "").slice(0, 10)).filter(Boolean).sort().pop();
     entries.push({ path: l.path, lastmod: newest, hasAr: true });
   }
   // de-duplicate ("/area-guides" is also in SEO_PAGES)
   const seen = new Set<string>();
-  const unique = entries.filter(e => (seen.has(e.path) ? false : (seen.add(e.path), true)));
+  return entries.filter(e => (seen.has(e.path) ? false : (seen.add(e.path), true)));
+}
 
-  const url = (e: Entry, lang: SeoLang) => {
+/** Which sitemap file an address goes in when the sitemap is split by kind of page. */
+function sitemapSegment(p: string): string {
+  if (p.startsWith("/properties/")) return "properties";
+  if (parseLandingPath(p)) return "locations";
+  if (p.startsWith("/agents/") || p.startsWith("/agencies/")) return "profiles";
+  if (parseReportPath(p) || p.startsWith("/areas/")) return "reports";
+  if (p.startsWith("/guides")) return "guides";
+  return "pages";
+}
+const SITEMAP_FILE_MAX = 5000; // entries per file (two addresses each): far under Google's limit of 50,000 per file
+/** Below this many entries the one /sitemap.xml is kept; above it, /sitemap.xml becomes an index of files by kind of page. */
+const sitemapSplitAt = () => Number(process.env.SITEMAP_SPLIT_AT) || 25000;
+
+function sitemapFiles(entries: SitemapEntry[]): { seg: string; n: number; list: SitemapEntry[]; lastmod?: string }[] {
+  const bySeg = new Map<string, SitemapEntry[]>();
+  for (const e of entries) { const s = sitemapSegment(e.path); bySeg.set(s, [...(bySeg.get(s) || []), e]); }
+  const out: { seg: string; n: number; list: SitemapEntry[]; lastmod?: string }[] = [];
+  for (const [seg, list] of [...bySeg].sort((a, b) => a[0].localeCompare(b[0]))) {
+    for (let i = 0; i * SITEMAP_FILE_MAX < list.length; i++) {
+      const part = list.slice(i * SITEMAP_FILE_MAX, (i + 1) * SITEMAP_FILE_MAX);
+      out.push({ seg, n: i + 1, list: part, lastmod: part.map(e => e.lastmod).filter((x): x is string => !!x).sort().pop() });
+    }
+  }
+  return out;
+}
+
+function sitemapFileXml(unique: SitemapEntry[], origin: string): string {
+  const url = (e: SitemapEntry, lang: SeoLang) => {
     const loc = `${origin}${e.path === "/" && lang === "en" ? "/" : withLang(e.path, lang)}`;
     const en = `${origin}${e.path === "/" ? "/" : e.path}`;
     const ar = `${origin}${withLang(e.path, "ar")}`;
@@ -10937,7 +10983,29 @@ app.get("/sitemap.xml", (req, res) => {
   for (const e of unique) { xml += url(e, "en"); xml += url(e, "ar"); }
   xml += `
 </urlset>`;
-  res.type("application/xml").send(xml);
+  return xml;
+}
+
+app.get("/sitemap.xml", (req, res) => {
+  const origin = requestOrigin(req);
+  const unique = sitemapEntries(readDb());
+  if (unique.length <= sitemapSplitAt()) return res.type("application/xml").send(sitemapFileXml(unique, origin));
+  const files = sitemapFiles(unique);
+  res.type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${files.map(f => `
+  <sitemap>
+    <loc>${escapeHtml(`${origin}/sitemap-${f.seg}-${f.n}.xml`)}</loc>${f.lastmod ? `\n    <lastmod>${f.lastmod}</lastmod>` : ""}
+  </sitemap>`).join("")}
+</sitemapindex>`);
+});
+
+// One file of the split sitemap. Only exists while the sitemap is split (see sitemapSplitAt).
+app.get(/^\/sitemap-([a-z]+)-(\d+)\.xml$/, (req, res, next) => {
+  const unique = sitemapEntries(readDb());
+  if (unique.length <= sitemapSplitAt()) return next();
+  const file = sitemapFiles(unique).find(f => f.seg === req.params[0] && f.n === Number(req.params[1]));
+  if (!file) return next();
+  res.type("application/xml").send(sitemapFileXml(file.list, requestOrigin(req)));
 });
 
 // A plain-text map of the site for AI assistants and answer engines (llmstxt.org).
@@ -11186,6 +11254,7 @@ export function seoPathStamps(db: DatabaseState): Stamps {
   for (const p of live) out[`/properties/${p.id}`] = (p.updatedDate || p.createdDate || "1").slice(0, 19);
   for (const l of buildLandingPages(db.properties)) {
     if (!l.indexable) continue;
+    if (flagOn("page_engine_auto_publish") && pageHidden(l.path)) continue; // the engine is holding this page back
     const newest = l.listings.map(p => (p.updatedDate || p.createdDate || "").slice(0, 19)).filter(Boolean).sort().pop() || "";
     out[l.path] = `${l.listings.length}|${newest}`;
   }
@@ -11348,6 +11417,8 @@ app.post("/api/admin/seo-engine/flags", async (req, res) => {
     res.status(500).json({ error: "Could not save the switch." });
   }
 });
+
+registerSeoAdminRoutes(app, { getAuditActor, logAudit });
 
 app.post("/api/admin/seo-engine/jobs/:name/run", async (req, res) => {
   const job = JOBS.find(j => j.name === req.params.name);
@@ -11833,12 +11904,29 @@ async function startServer() {
         sendMockEmail(admin.email, `[Nerou Finder] Growth engine job failed: ${job.en}`,
           generateNotificationEmailHtml("Growth engine", admin.fullName, `<p>The job "${escapeHtml(job.en)}" failed.</p><p><code>${escapeHtml(error)}</code></p><p>It tries again by itself. Details: Admin, SEO Center, Growth engine.</p>`), "seo_engine_failure");
       }
+    },
+    // problems the monitor found: one email listing the new ones
+    notifyAlerts: alerts => {
+      const list = alerts.map(a => `<li><strong>${a.severity === "critical" ? "Serious: " : ""}${escapeHtml(a.title)}</strong><br/>${escapeHtml(a.detail)}</li>`).join("");
+      for (const admin of platformAdmins(readDb())) {
+        sendMockEmail(admin.email, `[Nerou Finder] ${alerts.length} new site problem${alerts.length === 1 ? "" : "s"}`,
+          generateNotificationEmailHtml("Site check", admin.fullName, `<p>The daily check found:</p><ul>${list}</ul><p>Each problem is reported once and closes by itself when it is fixed. Details: Admin, SEO Center, Growth engine, Alerts.</p>`), "seo_engine_alert");
+      }
+    },
+    // every week: what people search for that we have too few homes for, so agents can be asked to add them
+    sendDigest: items => {
+      const origin = (process.env.APP_URL || "https://neroufinder.com").replace(/\/$/, "");
+      const rows = items.map(i => `<li><strong>${escapeHtml(i.keyword)}</strong>: ${i.impressions} Google views in 28 days, we have ${i.homes} home${i.homes === 1 ? "" : "s"} (need ${i.needed})${i.path ? ` - <a href="${origin}${i.path}">page</a>` : ""}</li>`).join("");
+      for (const admin of platformAdmins(readDb())) {
+        sendMockEmail(admin.email, "[Nerou Finder] Homes people search for that we do not have yet",
+          generateNotificationEmailHtml("Homes to find", admin.fullName, `<p>These searches bring people to Google results where we have too few homes. Ask agents to list them:</p><ul>${rows}</ul><p>Real Search Console figures. The full list: Admin, SEO Center, Growth engine, Demand.</p>`), "seo_engine_digest");
+      }
     }
   });
-  void loadFlags().then(() => ensureJobRows()).catch(err => console.error("SEO engine start-up failed:", err));
+  void loadFlags().then(() => Promise.all([ensureJobRows(), loadPageBlocks()])).catch(err => console.error("SEO engine start-up failed:", err));
   const engineSweep = () => { void runDueJobs().catch(err => console.error("SEO engine sweep failed:", err)); };
-  setTimeout(engineSweep, 6 * 60 * 1000);
-  setInterval(engineSweep, 30 * 60 * 1000);
+  setTimeout(engineSweep, 4 * 60 * 1000);
+  setInterval(engineSweep, 10 * 60 * 1000);
 
   // Verification document expiry sweep: flags EXPIRED docs and sends 30/7-day reminder emails.
   checkDocumentExpiryAndReminders();

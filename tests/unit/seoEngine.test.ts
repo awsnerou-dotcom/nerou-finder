@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  BudgetGuard, FLAGS, JOBS, RateLimiter, buildTaxonomy, engineKilled, isAvailableFlag, isKnownFlag, jobDue, providerStatuses, withBackoff, COUNTRY_ID
+  BudgetGuard, FLAGS, JOBS, defaultOnOf, RateLimiter, buildTaxonomy, engineKilled, isAvailableFlag, isKnownFlag, jobDue, providerStatuses, withBackoff, COUNTRY_ID
 } from "../../src/lib/seoEngine.js";
 import type { LocationItem } from "../../src/types.js";
 
@@ -11,8 +11,11 @@ describe("the switches", () => {
     expect(isKnownFlag(undefined)).toBe(false);
     expect(isAvailableFlag("gsc_history_sync")).toBe(true);
     expect(isAvailableFlag("attribution_capture")).toBe(true);
-    // parts of later phases are listed but cannot be switched on, and the paid provider is one of them
-    for (const f of ["provider_dataforseo", "page_engine_auto_publish", "competitors", "expansion"]) expect(isAvailableFlag(f)).toBe(false);
+    // the paid provider is listed but cannot be switched on: no payment is set up
+    expect(isAvailableFlag("provider_dataforseo")).toBe(false);
+    expect(defaultOnOf("provider_dataforseo")).toBe(false);
+    // everything that is built runs by itself unless an admin turns it off
+    for (const f of FLAGS.filter(x => x.available)) expect(defaultOnOf(f.name)).toBe(true);
     expect(new Set(FLAGS.map(f => f.name)).size).toBe(FLAGS.length);
   });
   it("every job answers to a switch that exists", () => {

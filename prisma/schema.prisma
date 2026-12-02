@@ -331,3 +331,192 @@ model SeoGscDaily {
   @@index([page, date])
   @@map("seo_gsc_daily")
 }
+
+// ---------------------------------------------------------------------------------------------
+// Growth engine, phases 2-6: keywords, clusters, property matches, unmatched demand, pages, competitors, alerts.
+// Search Console figures kept on a keyword (gsc*) are ACTUAL and come only from seo_gsc_daily; estimates live in seo_keyword_metrics.
+// ---------------------------------------------------------------------------------------------
+
+model SeoKeyword {
+  id                 Int       @id @default(autoincrement())
+  keyword            String
+  normalizedKey      String
+  language           String
+  locationId         String?
+  propertyType       String?
+  transactionIntent  String?
+  bedrooms           Int?
+  clusterId          Int?
+  cluster            SeoCluster? @relation(fields: [clusterId], references: [id], onDelete: SetNull)
+  firstDiscoveredAt  DateTime  @default(now()) @db.Timestamptz(6)
+  lastDiscoveredAt   DateTime  @default(now()) @db.Timestamptz(6)
+  opportunityScore   Float?
+  scoreBreakdown     Json?
+  status             String    @default("candidate")
+  gscImpressions     Int?
+  gscClicks          Int?
+  gscPosition        Float?
+  gscUpdatedAt       DateTime? @db.Timestamptz(6)
+  sources            SeoKeywordSource[]
+  metrics            SeoKeywordMetric[]
+
+  @@unique([normalizedKey, language])
+  @@index([clusterId])
+  @@index([opportunityScore(sort: Desc)])
+  @@index([status])
+  @@map("seo_keywords")
+}
+
+model SeoKeywordSource {
+  keywordId    Int
+  keyword      SeoKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  source       String
+  originalText String
+  sourceRef    String?
+  discoveredAt DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@id([keywordId, source, originalText])
+  @@map("seo_keyword_sources")
+}
+
+model SeoKeywordMetric {
+  id         Int        @id @default(autoincrement())
+  keywordId  Int
+  keyword    SeoKeyword @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  metricType String
+  valueLow   Decimal?   @db.Decimal(16, 4)
+  valueHigh  Decimal?   @db.Decimal(16, 4)
+  details    Json?
+  metricDate DateTime   @db.Date
+  source     String
+  fetchedAt  DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@index([keywordId, metricType, metricDate(sort: Desc)])
+  @@map("seo_keyword_metrics")
+}
+
+model SeoCluster {
+  id                Int       @id @default(autoincrement())
+  key               String    @unique
+  language          String
+  locationId        String?
+  propertyType      String?
+  intent            String
+  bedrooms          Int?
+  primaryKeywordId  Int?
+  targetPath        String?
+  keywordCount      Int       @default(0)
+  matchCount        Int       @default(0)
+  demandImpressions Int       @default(0)
+  updatedAt         DateTime  @default(now()) @db.Timestamptz(6)
+  keywords          SeoKeyword[]
+  unmatched         SeoUnmatchedDemand?
+
+  @@index([intent])
+  @@map("seo_clusters")
+}
+
+model SeoKeywordPropertyMatch {
+  clusterId  Int
+  propertyId String
+  matchScore Float
+  reasons    Json
+  computedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([clusterId, propertyId])
+  @@index([propertyId])
+  @@map("seo_keyword_property_matches")
+}
+
+model SeoUnmatchedDemand {
+  clusterId          Int        @id
+  cluster            SeoCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  demandImpressions  Int        @default(0)
+  matchingListings   Int
+  neededListings     Int
+  updatedAt          DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@map("seo_unmatched_demand")
+}
+
+model SeoPage {
+  id               Int       @id @default(autoincrement())
+  slug             String
+  language         String
+  canonicalUrl     String
+  hreflangPairId   Int?
+  clusterKey       String?
+  origin           String
+  status           String    @default("draft")
+  statusReason     String?
+  qualityScore     Float?
+  contentHash      String?
+  propertyCount    Int       @default(0)
+  indexedStatus    String?
+  indexedDetail    String?
+  indexedCheckedAt DateTime? @db.Timestamptz(6)
+  lastGeneratedAt  DateTime? @db.Timestamptz(6)
+  firstSeenAt      DateTime  @default(now()) @db.Timestamptz(6)
+  publishedAt      DateTime? @db.Timestamptz(6)
+  reviewedBy       String?
+  reviewNote       String?
+
+  @@unique([slug, language])
+  @@index([status])
+  @@map("seo_pages")
+}
+
+model SeoCompetitor {
+  id        Int      @id @default(autoincrement())
+  domain    String   @unique
+  source    String
+  active    Boolean  @default(true)
+  addedAt   DateTime @default(now()) @db.Timestamptz(6)
+  keywords  SeoCompetitorKeyword[]
+  pages     SeoCompetitorPage[]
+
+  @@map("seo_competitors")
+}
+
+model SeoCompetitorKeyword {
+  competitorId Int
+  competitor   SeoCompetitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  keyword      String
+  normalizedKey String
+  position     Float?
+  url          String?
+  source       String
+  fetchedAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([competitorId, normalizedKey])
+  @@map("seo_competitor_keywords")
+}
+
+model SeoCompetitorPage {
+  competitorId Int
+  competitor   SeoCompetitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  url          String
+  estTraffic   Decimal? @db.Decimal(16, 2)
+  topKeyword   String?
+  source       String
+  fetchedAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([competitorId, url])
+  @@map("seo_competitor_pages")
+}
+
+// A problem the monitor found (a drop in views, a page that errors...). One open row per key; it closes by itself when the check passes again.
+model SeoAlert {
+  id         Int       @id @default(autoincrement())
+  key        String
+  severity   String
+  title      String
+  detail     String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  notifiedAt DateTime? @db.Timestamptz(6)
+  resolvedAt DateTime? @db.Timestamptz(6)
+
+  @@index([key, createdAt(sort: Desc)])
+  @@index([resolvedAt])
+  @@map("seo_alerts")
+}

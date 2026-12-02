@@ -53,3 +53,53 @@ describe("what the server accepts from a browser", () => {
     for (const bad of [null, undefined, "x", 5, [], {}]) expect(cleanTouch(bad, now)).toBeUndefined();
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// The browser side: nothing is stored without the visitor's analytics consent
+// ---------------------------------------------------------------------------------------------
+import { afterEach, beforeEach, vi } from "vitest";
+import { captureTouch, resetTouchMemory, touchPayload } from "../../src/lib/attribution.js";
+
+describe("remembering the first page in the browser", () => {
+  const store = (): Storage => { const m = new Map<string, string>(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, clear: () => m.clear(), key: () => null, get length() { return m.size; } } as Storage; };
+  let session: Storage, local: Storage;
+  const visit = (href: string, referrer = "") => { vi.stubGlobal("window", { location: { href } }); vi.stubGlobal("document", { referrer }); };
+  beforeEach(() => { session = store(); local = store(); resetTouchMemory(); vi.stubGlobal("sessionStorage", session); vi.stubGlobal("localStorage", local); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("stores nothing and sends nothing until the visitor accepts analytics", () => {
+    visit("https://www.neroufinder.com/guides", "https://www.google.com/");
+    captureTouch();
+    expect(session.getItem("nfTouch")).toBeNull();
+    expect(touchPayload()).toBeUndefined();
+  });
+
+  it("counts a visitor who accepts a moment after the page loaded: the first page is the one that counts", () => {
+    visit("https://www.neroufinder.com/villas-for-rent-in-al-sadd?utm_source=x", "https://www.google.com/");
+    captureTouch();
+    local.setItem("cookie_consent_analytics", "true");
+    visit("https://www.neroufinder.com/plans-pricing"); // they have moved on since
+    const t = touchPayload()!;
+    expect(t).toMatchObject({ landingPath: "/villas-for-rent-in-al-sadd", channel: "organic", referrerHost: "www.google.com" });
+    expect(JSON.parse(session.getItem("nfTouch")!).landingPath).toBe("/villas-for-rent-in-al-sadd");
+  });
+
+  it("keeps the first page for the whole visit, and does nothing for a visitor who declined", () => {
+    local.setItem("cookie_consent_analytics", "true");
+    visit("https://www.neroufinder.com/guides");
+    captureTouch();
+    visit("https://www.neroufinder.com/ar/guides", "https://www.neroufinder.com/guides");
+    captureTouch();
+    expect(touchPayload()!.landingPath).toBe("/guides");
+    local.setItem("cookie_consent_analytics", "false");
+    expect(touchPayload()).toBeUndefined();
+  });
+
+  it("is safe where storage is blocked", () => {
+    vi.stubGlobal("window", { location: { href: "https://www.neroufinder.com/" } });
+    vi.stubGlobal("document", { referrer: "" });
+    vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
+    expect(() => captureTouch()).not.toThrow();
+    expect(touchPayload()).toBeUndefined();
+  });
+});

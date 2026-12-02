@@ -86,20 +86,33 @@ export function cleanTouch(input: unknown, now: Date = new Date()): Touch | unde
 }
 
 const KEY = "nfTouch";
+const CONSENT_KEY = "cookie_consent_analytics";
+/** The first touch of this visit, kept in memory only until the visitor accepts analytics (the privacy policy: analytics only with consent). */
+let pending: Touch | undefined;
 
-/** Browser: remember the first page of this visit. Later pages never overwrite it. Safe where storage is blocked. */
+const consented = (): boolean => { try { return localStorage.getItem(CONSENT_KEY) === "true"; } catch { return false; } };
+
+/** Test helper: forget what was remembered in memory. */
+export function resetTouchMemory(): void { pending = undefined; }
+
+/**
+ * Browser: remember the first page of this visit. Later pages never overwrite it. Nothing is written to the browser unless the visitor
+ * accepted analytics; before that the first page is only held in memory, so a visitor who accepts a moment later still counts.
+ */
 export function captureTouch(): void {
   try {
-    if (typeof window === "undefined" || sessionStorage.getItem(KEY)) return;
-    const touch = parseTouch(window.location.href, document.referrer);
-    if (touch) sessionStorage.setItem(KEY, JSON.stringify(touch));
+    if (typeof window === "undefined") return;
+    if (!pending && !sessionStorage.getItem(KEY)) pending = parseTouch(window.location.href, document.referrer);
+    if (consented() && pending && !sessionStorage.getItem(KEY)) sessionStorage.setItem(KEY, JSON.stringify(pending));
   } catch { /* storage blocked: the inquiry just carries no source */ }
 }
 
-/** Browser: the remembered first touch, to send with an inquiry. */
+/** Browser: the first touch, to send with an inquiry, only for a visitor who accepted analytics. */
 export function touchPayload(): Touch | undefined {
   try {
-    const raw = typeof window === "undefined" ? null : sessionStorage.getItem(KEY);
+    if (typeof window === "undefined" || !consented()) return undefined;
+    captureTouch(); // a visitor who accepted after the page loaded: remember it now
+    const raw = sessionStorage.getItem(KEY);
     return raw ? (JSON.parse(raw) as Touch) : undefined;
   } catch { return undefined; }
 }

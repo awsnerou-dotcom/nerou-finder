@@ -14,6 +14,7 @@ import { Spinner } from "./ui/Spinner.js";
 import WeeklyPanel from "./WeeklyPanel.js";
 import SearchConsolePanel from "./SearchConsolePanel.js";
 import GrowthEnginePanel from "./GrowthEnginePanel.js";
+import GrowthDashboard from "./GrowthDashboard.js";
 
 interface Overview {
   origin: string;
@@ -94,6 +95,7 @@ export default function SeoCenter({ isRtl }: { isRtl: boolean }) {
 
       <WeeklyPanel isRtl={isRtl} />
       <SearchConsolePanel isRtl={isRtl} />
+      <GrowthDashboard isRtl={isRtl} />
       <GrowthEnginePanel isRtl={isRtl} />
 
       <section className={`${card} p-4 space-y-3`}>

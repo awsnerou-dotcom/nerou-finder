@@ -3,7 +3,7 @@
 // Every job runs under a lease kept in seo_jobs, writes a row to seo_job_runs, and does nothing unless its switch is on.
 import { prisma, readDb } from "./server-db.js";
 import {
-  FLAGS, JOBS, buildTaxonomy, engineKilled, isAvailableFlag, isKnownFlag, jobDue, providerStatuses, withBackoff, COUNTRY_ID, type JobDef
+  FLAGS, JOBS, buildTaxonomy, defaultOnOf, engineKilled, isAvailableFlag, isKnownFlag, jobDue, providerStatuses, withBackoff, COUNTRY_ID, type JobDef
 } from "./src/lib/seoEngine.js";
 import { fetchSearchHistory, historySpan, openSession, parseServiceAccount, type DailyRow } from "./src/lib/searchConsole.js";
 
@@ -20,10 +20,32 @@ export interface EngineHooks {
   account?: string;
   host?: string;
   now?: () => number;
+  /** the address the monitor and the index check treat as the live site (defaults to APP_URL) */
+  probeOrigin?: string;
+  /** called with the problems the monitor found for the first time; the server emails the platform admins */
+  notifyAlerts?: (alerts: { key: string; severity: string; title: string; detail: string }[]) => void;
+  /** called weekly with the searches we have too few homes for */
+  sendDigest?: (items: { keyword: string; path: string | null; impressions: number; homes: number; needed: number }[]) => void;
 }
 let hooks: EngineHooks = {};
 export function setEngineHooks(next: EngineHooks = {}): void { hooks = next; }
 const nowMs = () => (hooks.now ? hooks.now() : Date.now());
+export const engineNow = nowMs;
+export const getEngineHooks = (): EngineHooks => hooks;
+/**
+ * The address search engines know the site by (its canonical address): SEO_PUBLIC_ORIGIN if set, else APP_URL, with "www." added to a bare
+ * domain (the site's canonical address is the www one; the bare one redirects, and Google reports a redirect as "not indexed").
+ */
+export function publicOrigin(): string {
+  const explicit = process.env.SEO_PUBLIC_ORIGIN;
+  try {
+    const u = new URL(explicit || process.env.APP_URL || "https://www.neroufinder.com");
+    const bare = !explicit && /^[a-z0-9-]+\.[a-z]{2,}$/.test(u.hostname);
+    return `${u.protocol}//${bare ? "www." : ""}${u.host}`;
+  } catch { return "https://www.neroufinder.com"; }
+}
+/** The Search Console key: the one a test hands in, else the environment's. A test run never reads the real key from the environment. */
+export const gscAccountRaw = (): string | undefined => hooks.account ?? (process.env.NODE_ENV === "test" ? undefined : process.env.GSC_SERVICE_ACCOUNT_JSON);
 
 // ---------------------------------------------------------------------------------------------
 // Switches
@@ -44,7 +66,8 @@ export async function loadFlags(): Promise<void> {
 
 /** True only when the engine is not forced off, the switch exists in this version, and an admin turned it on. Synchronous: safe on a request. */
 export function flagOn(name: string): boolean {
-  return !engineKilled() && isAvailableFlag(name) && flagCache[name] === true;
+  // nobody chose: the engine runs by itself (see FlagInfo.defaultOn); an explicit choice always wins
+  return !engineKilled() && isAvailableFlag(name) && (flagCache[name] ?? defaultOnOf(name));
 }
 
 export async function setFlag(name: string, on: boolean, actor: string): Promise<void> {
@@ -66,12 +89,14 @@ export async function setFlag(name: string, on: boolean, actor: string): Promise
 export class JobSkip extends Error {}
 
 export interface JobResult { rows?: number; units?: number; costUsd?: number; detail?: Record<string, unknown> }
-type Handler = () => Promise<JobResult>;
+/** `run` does the work; `due` (optional) lets a job that usually has nothing to do say so without leaving a row in the run log. */
+export interface JobHandler { run: () => Promise<JobResult>; due?: () => Promise<boolean> }
 
-const HANDLERS: Record<string, Handler> = {
-  gsc_history_sync: () => gscHistorySync(),
-  taxonomy_sync: () => taxonomySync()
+const HANDLERS: Record<string, JobHandler> = {
+  gsc_history_sync: { run: () => gscHistorySync() },
+  taxonomy_sync: { run: () => taxonomySync() }
 };
+export function registerJob(name: string, h: JobHandler): void { HANDLERS[name] = h; }
 
 export async function ensureJobRows(): Promise<void> {
   for (const j of JOBS) {
@@ -89,7 +114,7 @@ const WHO = `${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 
 export async function runJob(name: string, opts: { manual?: boolean } = {}): Promise<{ status: string; error?: string; runId?: number; rows?: number }> {
   const def = JOBS.find(j => j.name === name);
-  const handler = HANDLERS[name];
+  const handler = HANDLERS[name]?.run;
   if (!def || !handler) throw new Error("Unknown job.");
   if (!opts.manual && !flagOn(def.flag)) return { status: "off" };
   if (engineKilled()) return { status: "off" };
@@ -139,6 +164,7 @@ export async function runDueJobs(): Promise<string[]> {
     if (!flagOn(def.flag)) continue;
     const last = await prisma.seoJobRun.findFirst({ where: { jobName: def.name, status: { in: ["ok", "failed", "skipped"] } }, orderBy: { startedAt: "desc" } });
     if (!jobDue(def, { at: last?.startedAt, status: last?.status === "skipped" ? "ok" : last?.status }, nowMs())) continue;
+    if (HANDLERS[def.name]?.due && !(await HANDLERS[def.name].due!())) continue;
     const r = await runJob(def.name);
     if (r.status !== "off") ran.push(`${def.name}:${r.status}`);
   }
@@ -169,7 +195,7 @@ export async function storeGscRows(rows: DailyRow[]): Promise<number> {
 }
 
 export async function gscHistorySync(): Promise<JobResult> {
-  const account = parseServiceAccount(hooks.account ?? process.env.GSC_SERVICE_ACCOUNT_JSON);
+  const account = parseServiceAccount(gscAccountRaw());
   if (!account) throw new JobSkip("Search Console is not set up.");
   const host = hooks.host ?? new URL(process.env.APP_URL || "https://neroufinder.com").host;
   const newest = (await prisma.$queryRaw<{ d: string | null }[]>`SELECT to_char(max("date"), 'YYYY-MM-DD') AS d FROM "seo_gsc_daily"`)[0]?.d ?? null;
@@ -221,7 +247,7 @@ export async function engineStatus() {
     SELECT count(*) AS rows, count(DISTINCT "date") AS days, to_char(min("date"), 'YYYY-MM-DD') AS oldest, to_char(max("date"), 'YYYY-MM-DD') AS newest,
            sum("clicks") AS clicks, sum("impressions") AS impressions FROM "seo_gsc_daily"`)[0];
   const places = await prisma.seoLocation.count();
-  const account = parseServiceAccount(hooks.account ?? process.env.GSC_SERVICE_ACCOUNT_JSON);
+  const account = parseServiceAccount(gscAccountRaw());
   return {
     killed,
     flags: FLAGS.map(f => ({ ...f, on: flagOn(f.name) })),

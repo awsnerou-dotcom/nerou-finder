@@ -31,11 +31,11 @@ export interface Demand {
 export const DEMAND_MIN_IMPRESSIONS = 3;
 export const DEMAND_MAX_PAGES = 10;
 
-const RENT = new Set(["rent", "rental", "rentals", "lease", "leasing", "للايجار", "ايجار", "ايجارات", "للتاجير", "تاجير"]);
-const SALE = new Set(["sale", "buy", "buying", "purchase", "للبيع", "بيع", "شراء", "للتمليك", "تمليك"]);
-const TYPE_WORDS: Record<string, string> = {
+export const RENT = new Set(["rent", "rental", "rentals", "lease", "leasing", "للايجار", "ايجار", "ايجارات", "للتاجير", "تاجير"]);
+export const SALE = new Set(["sale", "buy", "buying", "purchase", "للبيع", "بيع", "شراء", "للتمليك", "تمليك"]);
+export const TYPE_WORDS: Record<string, string> = {
   apartment: "apartments", apartments: "apartments", flat: "apartments", flats: "apartments", شقه: "apartments", شقق: "apartments",
-  studio: "studios", studios: "studios", استوديو: "studios", ستوديو: "studios",
+  studio: "studios", studios: "studios", استوديو: "studios", ستوديو: "studios", استوديوهات: "studios", ستوديوهات: "studios", استديو: "studios",
   villa: "villas", villas: "villas", فيلا: "villas", فلل: "villas", فيلات: "villas",
   townhouse: "townhouses", townhouses: "townhouses", تاون: "townhouses",
   penthouse: "penthouses", penthouses: "penthouses", بنتهاوس: "penthouses",
@@ -46,12 +46,12 @@ const TYPE_WORDS: Record<string, string> = {
   land: "land", plot: "land", plots: "land", ارض: "land", اراضي: "land"
 };
 /** words that change nothing about which page is meant */
-const FILLER = new Set([
+export const FILLER = new Set([
   "in", "for", "at", "near", "the", "a", "an", "and", "with", "of", "qatar", "doha", "property", "properties", "home", "homes", "real", "estate",
   "في", "ب", "و", "قطر", "الدوحه", "عقار", "عقارات", "هاوس", "وصاله", "city"
 ]);
-const BED_WORDS = new Set(["bedroom", "bedrooms", "bed", "beds", "br", "bhk", "غرف", "غرفه"]);
-const AR_NUMBERS: Record<string, number> = { ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7 };
+export const BED_WORDS = new Set(["bedroom", "bedrooms", "bed", "beds", "br", "bhk", "غرف", "غرفه"]);
+export const AR_NUMBERS: Record<string, number> = { ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7 };
 
 /** Every place the site knows by name -> its address: the homes' districts, the merged spellings, and the common names. */
 export function areaIndex(properties: Property[]): Map<string, string> {

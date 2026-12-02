@@ -17,28 +17,50 @@ export interface FlagInfo {
   descAr: string;
   /** false: the code for it arrives in a later phase, so the switch cannot be turned on yet */
   available: boolean;
+  /** the state when nobody has chosen: the engine runs by itself, an admin can still turn a part off */
+  defaultOn: boolean;
 }
 
 export const FLAGS: FlagInfo[] = [
-  { name: "gsc_history_sync", available: true, en: "Keep Search Console history", ar: "حفظ سجل Search Console",
+  { name: "gsc_history_sync", available: true, defaultOn: true, en: "Keep Search Console history", ar: "حفظ سجل Search Console",
     descEn: "Every day, stores Google's real search results for the site (clicks, views, position by phrase, page, country and device). The first run also reads back everything Google still keeps (about 16 months).",
     descAr: "يحفظ كل يوم نتائج البحث الحقيقية من جوجل (النقرات والظهور والترتيب لكل عبارة وصفحة ودولة وجهاز). أول تشغيل يجلب أيضاً كل ما تحتفظ به جوجل (نحو 16 شهراً)." },
-  { name: "taxonomy_sync", available: true, en: "Places list (areas, spellings)", ar: "قائمة المناطق وطرق كتابتها",
+  { name: "taxonomy_sync", available: true, defaultOn: true, en: "Places list (areas, spellings)", ar: "قائمة المناطق وطرق كتابتها",
     descEn: "Keeps one list of places with their English and Arabic names and every spelling people use, from the listings and the known areas.",
     descAr: "يحفظ قائمة واحدة بالمناطق بأسمائها العربية والإنجليزية وكل طرق كتابتها، من الإعلانات والمناطق المعروفة." },
-  { name: "attribution_capture", available: true, en: "Remember where inquiries came from", ar: "تسجيل مصدر كل استفسار",
-    descEn: "Stores, with each new inquiry, the page the visitor first landed on, the site they came from (host only) and any campaign tags. No cookies, no personal identifiers.",
-    descAr: "يحفظ مع كل استفسار جديد الصفحة التي دخل منها الزائر أولاً والموقع الذي جاء منه (اسم الموقع فقط) وأي وسوم حملات. بلا كوكيز وبلا بيانات شخصية." },
-  { name: "keyword_store", available: false, en: "Keyword store", ar: "مخزن الكلمات المفتاحية", descEn: "Phase 2.", descAr: "المرحلة 2." },
-  { name: "expansion", available: false, en: "Keyword expansion and scoring", ar: "توليد الكلمات وتقييم الفرص", descEn: "Phase 3.", descAr: "المرحلة 3." },
-  { name: "provider_dataforseo", available: false, en: "Paid data provider", ar: "مزوّد بيانات مدفوع", descEn: "Phase 3. Not used: no payment is set up.", descAr: "المرحلة 3. غير مستخدم: لا يوجد دفع." },
-  { name: "property_matching", available: false, en: "Property matching and unmatched demand", ar: "مطابقة العقارات والطلب غير المُلبّى", descEn: "Phase 4.", descAr: "المرحلة 4." },
-  { name: "page_engine_auto_publish", available: false, en: "Automatic page publishing", ar: "نشر الصفحات تلقائياً", descEn: "Phase 5.", descAr: "المرحلة 5." },
-  { name: "competitors", available: false, en: "Competitor analysis", ar: "تحليل المنافسين", descEn: "Phase 6. Needs a paid provider.", descAr: "المرحلة 6. يحتاج مزوّداً مدفوعاً." }
+  { name: "attribution_capture", available: true, defaultOn: true, en: "Remember where inquiries came from", ar: "تسجيل مصدر كل استفسار",
+    descEn: "Stores, with each new inquiry, the page the visitor first landed on, the site they came from (name only) and any campaign tags. Only for visitors who accepted analytics; no cookies, no personal identifiers.",
+    descAr: "يحفظ مع كل استفسار جديد الصفحة التي دخل منها الزائر أولاً والموقع الذي جاء منه (الاسم فقط) وأي وسوم حملات. فقط للزوار الذين وافقوا على التحليلات؛ بلا كوكيز وبلا بيانات شخصية." },
+  { name: "keyword_store", available: true, defaultOn: true, en: "Keyword store", ar: "مخزن الكلمات المفتاحية",
+    descEn: "Turns what people searched on Google into a clean list of keywords (spellings and word order merged, read into place, kind of home, deal and size) and groups them into clusters.",
+    descAr: "يحوّل ما بحث عنه الناس في جوجل إلى قائمة كلمات مرتبة (دمج الإملاءات وترتيب الكلمات وقراءة المنطقة والنوع والصفقة والحجم) ويجمعها في مجموعات." },
+  { name: "expansion", available: true, defaultOn: true, en: "Keyword ideas and opportunity score", ar: "أفكار كلمات ودرجة الفرصة",
+    descEn: "Makes candidate searches from our own places, kinds of home and wishes (research only: no page is made from a candidate), and scores each keyword 0-100 with the reasons.",
+    descAr: "يولّد عمليات بحث محتملة من مناطقنا وأنواع عقاراتنا ورغبات الباحثين (للبحث فقط: لا تُنشأ صفحة من فكرة)، ويقيّم كل كلمة من 0 إلى 100 مع الأسباب." },
+  { name: "property_matching", available: true, defaultOn: true, en: "Property matching and unmatched demand", ar: "مطابقة العقارات والطلب غير المُلبّى",
+    descEn: "Matches each group of searches to the real live homes that answer it, refreshed whenever listings change, and lists searches people make that we have too few homes for.",
+    descAr: "يطابق كل مجموعة بحث مع العقارات المنشورة التي تلبّيها، ويتحدث كلما تغيّرت الإعلانات، ويعرض عمليات البحث التي لا تكفيها عقاراتنا." },
+  { name: "page_engine_auto_publish", available: true, defaultOn: true, en: "Page gates and automatic publishing", ar: "بوابات الجودة والنشر التلقائي للصفحات",
+    descEn: "Pages that already exist stay as they are. A new page is published only if it passes the gates (enough homes, its own search, not a copy), at most a few a day; a page with no homes left is closed and sent to its parent.",
+    descAr: "الصفحات الحالية تبقى كما هي. الصفحة الجديدة تُنشر فقط إن اجتازت البوابات (عقارات كافية، بحث خاص بها، ليست نسخة)، وبحد أقصى عدد قليل يومياً؛ والصفحة التي نفدت عقاراتها تُغلق وتُحوَّل إلى الصفحة الأم." },
+  { name: "monitoring", available: true, defaultOn: true, en: "Monitoring and alerts", ar: "المراقبة والتنبيهات",
+    descEn: "Checks every day for a drop in Google views, pages that error or are slow, and a shrinking sitemap; emails the admins once per problem.",
+    descAr: "يفحص يومياً انخفاض ظهور الموقع في جوجل والصفحات التي تعطي خطأ أو بطيئة وانكماش خريطة الموقع، ويراسل المشرفين مرة واحدة لكل مشكلة." },
+  { name: "url_inspection", available: true, defaultOn: true, en: "Check which pages Google indexed", ar: "فحص الصفحات التي فهرستها جوجل",
+    descEn: "Asks Google (URL Inspection, a limited number a day) whether each page is in its index. A page is called indexed only when Google says so.",
+    descAr: "يسأل جوجل (فحص الروابط، بعدد محدود يومياً) هل الصفحة في فهرسه. لا نقول «مفهرسة» إلا إذا قالت جوجل ذلك." },
+  { name: "competitors", available: true, defaultOn: true, en: "Competitor analysis", ar: "تحليل المنافسين",
+    descEn: "Finds searches where competitors rank and we do not. Needs a paid data provider, which is not set up, so it waits and invents nothing.",
+    descAr: "يجد عمليات البحث التي يظهر فيها المنافسون ولا نظهر. يحتاج مزوّد بيانات مدفوعاً غير مُعدّ، لذلك ينتظر ولا يختلق شيئاً." },
+  { name: "demand_digest", available: true, defaultOn: true, en: "Weekly list of homes to find", ar: "قائمة أسبوعية بالعقارات المطلوبة",
+    descEn: "Emails the admins every week the searches people make that we have too few homes for, so agents can be asked to add them.",
+    descAr: "يرسل للمشرفين كل أسبوع عمليات البحث التي لا تكفيها عقاراتنا لطلب إضافتها من الوكلاء." },
+  { name: "provider_dataforseo", available: false, defaultOn: false, en: "Paid data provider", ar: "مزوّد بيانات مدفوع", descEn: "Not used: no payment is set up.", descAr: "غير مستخدم: لا يوجد دفع." }
 ];
 
 export const FLAG_NAMES = FLAGS.map(f => f.name);
 export const isKnownFlag = (name: unknown): name is string => typeof name === "string" && FLAG_NAMES.includes(name);
+export const defaultOnOf = (name: string): boolean => FLAGS.some(f => f.name === name && f.available && f.defaultOn);
 export const isAvailableFlag = (name: unknown): boolean => FLAGS.some(f => f.name === name && f.available);
 
 /** True when the environment forces the whole engine off. */
@@ -64,7 +86,14 @@ export interface JobDef {
 
 export const JOBS: JobDef[] = [
   { name: "gsc_history_sync", flag: "gsc_history_sync", en: "Search Console history", ar: "سجل Search Console", schedule: "daily", everyHours: 20, retryHours: 3, leaseMinutes: 30 },
-  { name: "taxonomy_sync", flag: "taxonomy_sync", en: "Places list", ar: "قائمة المناطق", schedule: "daily", everyHours: 22, retryHours: 3, leaseMinutes: 10 }
+  { name: "taxonomy_sync", flag: "taxonomy_sync", en: "Places list", ar: "قائمة المناطق", schedule: "daily", everyHours: 22, retryHours: 3, leaseMinutes: 10 },
+  { name: "keyword_pipeline", flag: "keyword_store", en: "Keywords, ideas and clusters", ar: "الكلمات والأفكار والمجموعات", schedule: "daily", everyHours: 22, retryHours: 3, leaseMinutes: 20 },
+  { name: "matching", flag: "property_matching", en: "Property matching and scores", ar: "مطابقة العقارات والدرجات", schedule: "when listings change, and nightly", everyHours: 0.2, retryHours: 0.5, leaseMinutes: 10 },
+  { name: "pages_sync", flag: "page_engine_auto_publish", en: "Page registry and gates", ar: "سجل الصفحات والبوابات", schedule: "every 6 hours", everyHours: 6, retryHours: 1, leaseMinutes: 15 },
+  { name: "monitor", flag: "monitoring", en: "Monitoring and alerts", ar: "المراقبة والتنبيهات", schedule: "daily", everyHours: 22, retryHours: 3, leaseMinutes: 15 },
+  { name: "url_inspection", flag: "url_inspection", en: "Google index check", ar: "فحص الفهرسة", schedule: "daily", everyHours: 22, retryHours: 6, leaseMinutes: 20 },
+  { name: "competitor_sync", flag: "competitors", en: "Competitor analysis", ar: "تحليل المنافسين", schedule: "weekly", everyHours: 168, retryHours: 24, leaseMinutes: 20 },
+  { name: "demand_digest", flag: "demand_digest", en: "Weekly list of homes to find", ar: "قائمة العقارات المطلوبة الأسبوعية", schedule: "weekly", everyHours: 168, retryHours: 24, leaseMinutes: 5 }
 ];
 
 /** Whether a job is due: never run, or its last run is old enough (sooner after a failure). */
