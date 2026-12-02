@@ -124,6 +124,7 @@ import CardImageSlideshow from "./CardImageSlideshow.js";
 import SubscribersShowcase from "./SubscribersShowcase.js";
 import LegalText from "./LegalText.js";
 import { COMPANY, companyCrLabel } from "../companyInfo.js";
+import { touchPayload } from "../lib/attribution.js";
 
 // The page path without the /ar language prefix: /ar/properties/x and /properties/x are the same page.
 const appPath = () => stripLang(window.location.pathname).path;
@@ -902,7 +903,8 @@ export default function VisitorExperience({
           visitorPhone: "WhatsApp Event",
           contactMethod: "WHATSAPP",
           message: `Visitor clicked WhatsApp for property ${property.listingId}`,
-          campaign: sessionStorage.getItem("attributionCampaignId") || undefined
+          campaign: sessionStorage.getItem("attributionCampaignId") || undefined,
+          touch: touchPayload()
         })
       });
       trackEvent("whatsapp_click", "marketplace", property.title);
@@ -971,7 +973,8 @@ export default function VisitorExperience({
         visitorPhone: "Call Event",
         contactMethod: "CALL",
         message: `Visitor initiated a call for property ${property.listingId}`,
-        campaign: sessionStorage.getItem("attributionCampaignId") || undefined
+        campaign: sessionStorage.getItem("attributionCampaignId") || undefined,
+        touch: touchPayload()
       })
     })
       .then(() => {

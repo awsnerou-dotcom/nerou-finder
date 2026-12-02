@@ -13,6 +13,7 @@ import { Button } from "./ui/Button.js";
 import { Spinner } from "./ui/Spinner.js";
 import WeeklyPanel from "./WeeklyPanel.js";
 import SearchConsolePanel from "./SearchConsolePanel.js";
+import GrowthEnginePanel from "./GrowthEnginePanel.js";
 
 interface Overview {
   origin: string;
@@ -93,6 +94,7 @@ export default function SeoCenter({ isRtl }: { isRtl: boolean }) {
 
       <WeeklyPanel isRtl={isRtl} />
       <SearchConsolePanel isRtl={isRtl} />
+      <GrowthEnginePanel isRtl={isRtl} />
 
       <section className={`${card} p-4 space-y-3`}>
         <h4 className="font-bold text-ink flex items-center gap-2"><Globe size={14} className="text-gold" />{t("Tell the search engines", "أخبر محركات البحث")}</h4>

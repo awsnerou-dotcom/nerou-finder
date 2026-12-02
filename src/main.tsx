@@ -7,6 +7,7 @@ import { CurrencyProvider } from './currencyContext.tsx';
 import { applyStoredThemeOnBoot } from './lib/theme.js';
 import { captureInstallPrompt } from './lib/installPrompt.js';
 import { installStaleBundleRecovery } from './lib/chunkRecovery.js';
+import { captureTouch } from './lib/attribution.js';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 
 // Must run before the first paint, outside React - applying the stored theme preference only
@@ -16,6 +17,9 @@ applyStoredThemeOnBoot();
 
 // Chrome offers "install this site as an app" only once, early: listen from the start so the install page can use it.
 captureInstallPrompt();
+
+// Remember the first page of this visit (and where it came from) before anything changes the address: an inquiry carries it, if the admin switched that on.
+captureTouch();
 
 // Browser-side error monitoring: dormant unless VITE_SENTRY_DSN is set at build time (same
 // activate-on-env-var pattern as the server's SENTRY_DSN in server.ts) - catches React render

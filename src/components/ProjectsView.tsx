@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Sparkles, Building2, Calendar, MapPin, Download, ArrowRight, CheckCircle2, ChevronRight, X, DollarSign, UserCheck } from "lucide-react";
 import { Project, Organization, User } from "../types.js";
+import { touchPayload } from "../lib/attribution.js";
 
 interface ProjectsViewProps {
   isRtl: boolean;
@@ -89,7 +90,8 @@ export default function ProjectsView({ isRtl, organizations, users }: ProjectsVi
           visitorEmail: inquiryEmail,
           message: `Inquiry about developer project: ${selectedProject.name}`,
           contactMethod: "EMAIL",
-          source: "Developer Portal"
+          source: "Developer Portal",
+          touch: touchPayload()
         })
       });
       if (res.ok) {

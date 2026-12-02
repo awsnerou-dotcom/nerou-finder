@@ -24,6 +24,7 @@ import PropertyGallery, { GalleryGroup } from "./PropertyGallery.js";
 import { getVideoEmbedUrl } from "../lib/video.js";
 import { formatPhoneForDisplay } from "../lib/phone.js";
 import { listingShareUrl } from "../lib/profiles.js";
+import { touchPayload } from "../lib/attribution.js";
 import {
   MapPin,
   Calendar,
@@ -493,7 +494,8 @@ export default function PropertyDetailView({
           message: `Visitor initiated WhatsApp inquiry for: ${property.title} (Listing ID: ${property.listingId}).`,
           // FIX 6: credit the ad campaign that brought this visitor in, if any (see App.tsx's
           // one-time ?campaignId= capture into sessionStorage).
-          campaign: sessionStorage.getItem("attributionCampaignId") || undefined
+          campaign: sessionStorage.getItem("attributionCampaignId") || undefined,
+          touch: touchPayload()
         })
       });
     } catch (e) {
@@ -672,7 +674,8 @@ export default function PropertyDetailView({
         visitorEmail: bookingEmail,
         message: `I'd like to book a viewing for this listing on ${bookingDate || "any date"} at ${bookingTime || "any time"}.`,
         contactMethod: "INQUIRY",
-        attribution: { campaign: sessionStorage.getItem("attributionCampaignId") || undefined }
+        attribution: { campaign: sessionStorage.getItem("attributionCampaignId") || undefined },
+        touch: touchPayload()
       })
     })
     .then((res) => {

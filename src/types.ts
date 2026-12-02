@@ -590,6 +590,8 @@ export interface Lead {
     source?: string;
     campaign?: string;
     utmSource?: string;
+    // The first page of the visit this inquiry came from (see src/lib/attribution.ts). Only set when the admin switched it on.
+    touch?: import("./lib/attribution.js").Touch;
   };
   // FIX 2: timestamped notes an agent leaves on a lead, newest first.
   notes?: LeadNote[];

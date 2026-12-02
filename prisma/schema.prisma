@@ -248,3 +248,86 @@ model ShowcaseEntry {
 
   @@index([published])
 }
+
+// ---------------------------------------------------------------------------------------------
+// Search Intelligence & Growth Engine (docs/seo-engine-phase0.md). Real relational tables, not the JSON-blob
+// engine: they hold time series that must not be loaded into memory with everything else. Admin-only, read
+// and written through server-seo-engine.ts. Additive: nothing above this line refers to them.
+// ---------------------------------------------------------------------------------------------
+
+// Feature flags, thresholds, score weights, budgets: one row per setting.
+model SeoConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedBy String?
+
+  @@map("seo_config")
+}
+
+// Places, with every way they are written. Seeded from the listings and the known areas; an admin row is never overwritten.
+model SeoLocation {
+  id        String        @id
+  parentId  String?
+  parent    SeoLocation?  @relation("SeoLocationTree", fields: [parentId], references: [id])
+  children  SeoLocation[] @relation("SeoLocationTree")
+  level     String
+  nameEn    String
+  nameAr    String
+  aliases   String[]
+  source    String
+  createdAt DateTime      @default(now()) @db.Timestamptz(6)
+
+  @@index([parentId])
+  @@map("seo_location_taxonomy")
+}
+
+// A background job of the engine. `lockedUntil` is a lease: a run that dies leaves a lock that expires by itself.
+model SeoJob {
+  name             String      @id
+  enabled          Boolean     @default(false)
+  schedule         String
+  dailyBudgetUnits Decimal?    @db.Decimal(14, 4)
+  lastRunAt        DateTime?   @db.Timestamptz(6)
+  lockedUntil      DateTime?   @db.Timestamptz(6)
+  lockedBy         String?
+  runs             SeoJobRun[]
+
+  @@map("seo_jobs")
+}
+
+model SeoJobRun {
+  id            Int       @id @default(autoincrement())
+  jobName       String
+  job           SeoJob    @relation(fields: [jobName], references: [name])
+  status        String
+  startedAt     DateTime  @default(now()) @db.Timestamptz(6)
+  finishedAt    DateTime? @db.Timestamptz(6)
+  rowsProcessed Int       @default(0)
+  apiUnits      Decimal   @default(0) @db.Decimal(14, 4)
+  apiCostUsd    Decimal   @default(0) @db.Decimal(12, 4)
+  error         String?
+  detail        Json?
+
+  @@index([jobName, startedAt(sort: Desc)])
+  @@map("seo_job_runs")
+}
+
+// ACTUAL Google Search Console figures, one row per day, phrase, page, country and device. Estimates never go in this table.
+model SeoGscDaily {
+  date        DateTime @db.Date
+  query       String
+  page        String
+  country     String   @default("")
+  device      String   @default("")
+  clicks      Int
+  impressions Int
+  ctr         Float
+  position    Float
+  fetchedAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([date, query, page, country, device])
+  @@index([query, date])
+  @@index([page, date])
+  @@map("seo_gsc_daily")
+}

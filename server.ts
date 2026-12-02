@@ -170,6 +170,9 @@ import type { PushSub } from "./src/lib/wantedAlerts.js";
 import type { WantedStore } from "./src/lib/wantedAlerts.js";
 import { analyseDemand } from "./src/lib/queryGaps.js";
 import type { Demand } from "./src/lib/queryGaps.js";
+import { engineStatus, ensureJobRows, flagOn, loadFlags, runDueJobs, runJob, setEngineHooks, setFlag } from "./server-seo-engine.js";
+import { JOBS, engineKilled, isAvailableFlag, isKnownFlag } from "./src/lib/seoEngine.js";
+import { cleanTouch } from "./src/lib/attribution.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportLabel, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -3642,7 +3645,9 @@ app.post("/api/leads", publicWriteRateLimiter, (req, res) => {
     attribution: {
       source: source || "Direct Website",
       campaign: campaign || "Organic discovery",
-      utmSource: utmSource || "web"
+      utmSource: utmSource || "web",
+      // where this visit began (page path, site name, channel): kept only while the admin has the switch on
+      ...(flagOn("attribution_capture") ? { touch: cleanTouch(req.body.touch) } : {})
     }
   };
 
@@ -11316,6 +11321,49 @@ app.post("/api/admin/search-console/auto-pages", (req, res) => {
   res.json(searchConsoleView(readDb()));
 });
 
+// ---------------------------------------------------------------------------------------------
+// Growth engine (docs/seo-engine-phase0.md): its switches, jobs and what it has stored. Platform admins only (the /api/admin gate above).
+// ---------------------------------------------------------------------------------------------
+app.get("/api/admin/seo-engine", async (_req, res) => {
+  try { res.json(await engineStatus()); } catch (err) {
+    console.error("SEO engine status failed:", err);
+    res.status(500).json({ error: "The growth engine's tables are not ready. Apply the latest database migration." });
+  }
+});
+
+app.post("/api/admin/seo-engine/flags", async (req, res) => {
+  const { name, on } = req.body || {};
+  if (!isKnownFlag(name) || typeof on !== "boolean") return res.status(400).json({ error: "Say which switch, and whether it is on or off." });
+  if (!isAvailableFlag(name)) return res.status(400).json({ error: "This part is not built yet." });
+  const actor = getAuditActor(req);
+  try {
+    await setFlag(name, on, actor.id);
+    logAudit(actor.id, actor.name, actor.role, "SEO_ENGINE_FLAG", name, "Seo", { on });
+    // switching a job's switch on starts it now instead of waiting for the next half hour
+    const job = JOBS.find(j => j.flag === name);
+    if (on && job && !engineKilled()) void runJob(job.name).catch(err => console.error(`SEO job ${job.name} failed to start:`, err));
+    res.json(await engineStatus());
+  } catch (err) {
+    console.error("SEO engine switch failed:", err);
+    res.status(500).json({ error: "Could not save the switch." });
+  }
+});
+
+app.post("/api/admin/seo-engine/jobs/:name/run", async (req, res) => {
+  const job = JOBS.find(j => j.name === req.params.name);
+  if (!job) return res.status(404).json({ error: "No such job." });
+  if (engineKilled()) return res.status(409).json({ error: "The engine is switched off in the server settings (SEO_ENGINE=off)." });
+  const actor = getAuditActor(req);
+  logAudit(actor.id, actor.name, actor.role, "SEO_ENGINE_RUN", job.name, "Seo", {});
+  try {
+    const result = await runJob(job.name, { manual: true });
+    res.json({ result, status: await engineStatus() });
+  } catch (err) {
+    console.error("SEO engine run failed:", err);
+    res.status(500).json({ error: "Could not run the job." });
+  }
+});
+
 app.post("/api/admin/search-console/boost", (req, res) => {
   if (typeof req.body?.on !== "boolean") return res.status(400).json({ error: "Say whether it is on or off." });
   saveSearchConsole({ ...searchConsoleState(), boostOff: !req.body.on });
@@ -11775,6 +11823,22 @@ async function startServer() {
   };
   setTimeout(searchSweep, 5 * 60 * 1000);
   setInterval(searchSweep, 6 * 60 * 60 * 1000);
+
+  // Growth engine: its switches are read now (all off until an admin turns them on); a job whose switch is on runs when due, checked
+  // every half hour. A failing job emails the platform admins, at most once a day.
+  setEngineHooks({
+    notifyFailure: (job, error) => {
+      const db = readDb();
+      for (const admin of platformAdmins(db)) {
+        sendMockEmail(admin.email, `[Nerou Finder] Growth engine job failed: ${job.en}`,
+          generateNotificationEmailHtml("Growth engine", admin.fullName, `<p>The job "${escapeHtml(job.en)}" failed.</p><p><code>${escapeHtml(error)}</code></p><p>It tries again by itself. Details: Admin, SEO Center, Growth engine.</p>`), "seo_engine_failure");
+      }
+    }
+  });
+  void loadFlags().then(() => ensureJobRows()).catch(err => console.error("SEO engine start-up failed:", err));
+  const engineSweep = () => { void runDueJobs().catch(err => console.error("SEO engine sweep failed:", err)); };
+  setTimeout(engineSweep, 6 * 60 * 1000);
+  setInterval(engineSweep, 30 * 60 * 1000);
 
   // Verification document expiry sweep: flags EXPIRED docs and sends 30/7-day reminder emails.
   checkDocumentExpiryAndReminders();

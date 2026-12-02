@@ -29,20 +29,15 @@ const API = "https://www.googleapis.com/webmasters/v3";
 
 async function json(res: Response, doing: string): Promise<any> {
   const body: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Google refused while ${doing} (${res.status}): ${body?.error_description || body?.error?.message || body?.error || "no reason given"}`);
+  if (!res.ok) throw Object.assign(new Error(`Google refused while ${doing} (${res.status}): ${body?.error_description || body?.error?.message || body?.error || "no reason given"}`), { status: res.status });
   return body;
 }
 
 export interface PageRow { page: string; clicks: number; impressions: number; position: number }
 export interface Totals { clicks: number; impressions: number }
 
-/**
- * The last 28 days of results (Google is about three days behind). Google leaves rare search phrases out of anything broken down by
- * phrase, taking their views and presses with them, so the totals and the pages are asked for separately, without phrases.
- */
-export async function fetchSearchRows(account: ServiceAccount, host: string, opts: { send?: typeof fetch; now?: number } = {}): Promise<{ site: string; from: string; to: string; rows: SearchRow[]; pages: PageRow[]; totals: Totals }> {
-  const send = opts.send || fetch;
-  const now = opts.now ?? Date.now();
+/** Signs in as the service account and finds the Search Console property for this host. */
+export async function openSession(account: ServiceAccount, host: string, send: typeof fetch = fetch, now: number = Date.now()): Promise<{ auth: { Authorization: string }; site: string }> {
   const iat = Math.floor(now / 1000);
   const assertion = jwt.sign({ iss: account.email, scope: SCOPE, aud: TOKEN_URL, iat, exp: iat + 3600 }, account.privateKey, { algorithm: "RS256" });
   const token = await json(await send(TOKEN_URL, {
@@ -58,6 +53,17 @@ export async function fetchSearchRows(account: ServiceAccount, host: string, opt
   const mine = sites.filter(s => s.permissionLevel !== "siteUnverifiedUser" && s.siteUrl.replace(/^sc-domain:|^https?:\/\/|\/$/g, "").replace(/^www\./, "") === bare);
   const site = (mine.find(s => s.siteUrl.startsWith("sc-domain:")) || mine.find(s => s.siteUrl.startsWith("https://www.")) || mine[0])?.siteUrl;
   if (!site) throw new Error(`The account ${account.email} cannot see ${bare} in Search Console. Add it under Settings, Users and permissions.`);
+  return { auth, site };
+}
+
+/**
+ * The last 28 days of results (Google is about three days behind). Google leaves rare search phrases out of anything broken down by
+ * phrase, taking their views and presses with them, so the totals and the pages are asked for separately, without phrases.
+ */
+export async function fetchSearchRows(account: ServiceAccount, host: string, opts: { send?: typeof fetch; now?: number } = {}): Promise<{ site: string; from: string; to: string; rows: SearchRow[]; pages: PageRow[]; totals: Totals }> {
+  const send = opts.send || fetch;
+  const now = opts.now ?? Date.now();
+  const { auth, site } = await openSession(account, host, send, now);
 
   const day = (back: number) => new Date(now - back * 864e5).toISOString().slice(0, 10);
   const from = day(30);
@@ -122,4 +128,62 @@ export function summarise(rows: SearchRow[], pageRows?: PageRow[], totals?: Tota
     rarelyPressed: pages.filter(p => p.position < 8 && p.impressions >= RARE_MIN_IMPRESSIONS && p.clicks / p.impressions < 0.01).sort(seen).slice(0, 10),
     topQueries: group(rows, r => r.query).map(({ key, query: _q, ...g }) => ({ query: key, ...g })).sort((a, b) => b.impressions - a.impressions).slice(0, 15)
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// History: the same results one day at a time, so they can be kept (Google itself only keeps about 16 months).
+// ---------------------------------------------------------------------------------------------
+
+export interface DailyRow { date: string; query: string; page: string; country: string; device: string; clicks: number; impressions: number; ctr: number; position: number }
+
+/** The most days Google keeps, and the date of the oldest day worth asking for. */
+export const HISTORY_DAYS = 480;
+
+const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const addDays = (date: string, n: number) => ymd(Date.parse(`${date}T00:00:00Z`) + n * 864e5);
+
+/**
+ * Reads the results from `from` to `to` (both included, YYYY-MM-DD), by phrase, page, country and device for every day. The span is cut
+ * into chunks of dates and each chunk is read page by page (Google gives at most 25,000 rows at a time), so a long span never hits a row
+ * limit silently. Rows reach `onRows` as they arrive, so a long backfill never sits in memory. Phrases Google hides for privacy are not
+ * in these rows (they are in the totals only): that is Google's rule, and the dashboard says so.
+ */
+export async function fetchSearchHistory(
+  session: { auth: { Authorization: string }; site: string },
+  from: string,
+  to: string,
+  onRows: (rows: DailyRow[]) => Promise<void> | void,
+  opts: { send?: typeof fetch; chunkDays?: number; pageSize?: number; wrap?: <T>(fn: () => Promise<T>) => Promise<T> } = {}
+): Promise<number> {
+  const send = opts.send || fetch;
+  const chunkDays = opts.chunkDays ?? 31;
+  const pageSize = opts.pageSize ?? 25000;
+  const wrap = opts.wrap ?? (<T>(fn: () => Promise<T>) => fn());
+  type ApiRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
+  let total = 0;
+  for (let start = from; start <= to; start = addDays(start, chunkDays)) {
+    const end = addDays(start, chunkDays - 1) < to ? addDays(start, chunkDays - 1) : to;
+    for (let startRow = 0; ; startRow += pageSize) {
+      const got = await wrap(async () => ((await json(await send(`${API}/sites/${encodeURIComponent(session.site)}/searchAnalytics/query`, {
+        method: "POST",
+        headers: { ...session.auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ startDate: start, endDate: end, dimensions: ["date", "query", "page", "country", "device"], rowLimit: pageSize, startRow })
+      }), "reading the history")).rows || []) as ApiRow[]);
+      const rows = got.filter(r => Array.isArray(r.keys) && r.keys.length === 5).map(r => ({
+        date: r.keys[0], query: r.keys[1], page: r.keys[2], country: String(r.keys[3] || "").toLowerCase(), device: String(r.keys[4] || "").toLowerCase(),
+        clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position
+      }));
+      if (rows.length) { await onRows(rows); total += rows.length; }
+      if (got.length < pageSize) break;
+    }
+  }
+  return total;
+}
+
+/** The dates to read: everything Google still keeps when nothing is stored yet, else from a week before the newest stored day (recent days get corrected). */
+export function historySpan(newestStored: string | null, now: number): { from: string; to: string } | null {
+  const to = ymd(now - 3 * 864e5); // Google is about three days behind
+  const oldest = ymd(now - HISTORY_DAYS * 864e5);
+  const from = newestStored ? (addDays(newestStored, -7) > oldest ? addDays(newestStored, -7) : oldest) : oldest;
+  return from <= to ? { from, to } : null;
 }
