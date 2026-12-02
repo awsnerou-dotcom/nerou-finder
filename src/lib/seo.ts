@@ -208,7 +208,40 @@ function specificity(s: LandingSpec): number {
 export function buildLandingPages(properties: Property[], demanded: LandingSpec[] = demandSpecs): Landing[] {
   const live = properties.filter(isPublishedListing);
   const wanted = new Set(demanded.map(landingPath));
-  const areas = new Set(live.map(p => areaSlug(p.district || "")).filter(Boolean));
+  const areas = new Set<string>();
+
+  // Sort every live listing into the buckets it belongs to ONCE (by deal, kind, area and size), so each page's listings
+  // are read from a bucket instead of re-filtering the whole stock for every page: the work grows with the number of
+  // listings, not with listings x pages. A bucket keeps the stock's own order, exactly what filtering would give.
+  const typeSlugOf = new Map<string, string>(); // PropertyType -> TypeGroup.slug
+  for (const g of TYPE_GROUPS) for (const t of g.types) typeSlugOf.set(t, g.slug);
+  const txOf = new Map<string, Tx>(); // transactionType -> Tx
+  for (const tx of ["rent", "sale"] as Tx[]) for (const t of TX_INFO[tx].types) txOf.set(t, tx);
+  const sizes = new Set(BEDROOM_COUNTS);
+  const sized = new Set(BEDROOM_TYPES);
+  const buckets = new Map<string, Property[]>();
+  const keyOf = (tx: Tx, type?: string, area?: string, beds?: number) => `${tx}|${type ?? ""}|${area ?? ""}|${beds ?? ""}`;
+  const put = (key: string, p: Property) => { const b = buckets.get(key); if (b) b.push(p); else buckets.set(key, [p]); };
+  for (const p of live) {
+    const area = areaSlug(p.district || "");
+    if (area) areas.add(area);
+    const tx = txOf.get(p.transactionType as unknown as string);
+    if (!tx) continue; // belongs to no deal, so to no page
+    const type = typeSlugOf.get(p.propertyType as unknown as string);
+    const beds = type && sized.has(type) && typeof p.bedrooms === "number" && sizes.has(p.bedrooms) ? p.bedrooms : undefined;
+    put(keyOf(tx), p);
+    if (area) put(keyOf(tx, undefined, area), p);
+    if (type) {
+      put(keyOf(tx, type), p);
+      if (area) put(keyOf(tx, type, area), p);
+      if (beds) {
+        put(keyOf(tx, type, undefined, beds), p);
+        if (area) put(keyOf(tx, type, area, beds), p);
+      }
+    }
+  }
+  const bucket = (spec: LandingSpec): Property[] => buckets.get(keyOf(spec.tx, spec.type, spec.area, spec.beds)) ?? [];
+
   const out: Landing[] = [];
   for (const tx of ["rent", "sale"] as Tx[]) {
     const specs: LandingSpec[] = [{ tx }];
@@ -221,16 +254,16 @@ export function buildLandingPages(properties: Property[], demanded: LandingSpec[
     // the all-sizes page it narrows. Otherwise it would repeat that page and take its place with search engines.
     for (const type of BEDROOM_TYPES) {
       for (const area of [undefined, ...areas]) {
-        const parent = listingsFor(live, { tx, type, area }).length;
+        const parent = bucket({ tx, type, area }).length;
         for (const beds of BEDROOM_COUNTS) {
-          const n = listingsFor(live, { tx, type, area, beds }).length;
+          const n = bucket({ tx, type, area, beds }).length;
           // a size with ONE listing gets a page only when people are really searching for it (see queryGaps.ts)
           if ((n >= BEDROOM_MIN_LISTINGS || (n >= 1 && wanted.has(landingPath({ tx, type, area, beds })))) && n < parent) specs.push({ tx, type, area, beds });
         }
       }
     }
     const made = specs
-      .map(spec => ({ spec, path: landingPath(spec), listings: listingsFor(live, spec) }))
+      .map(spec => ({ spec, path: landingPath(spec), listings: bucket(spec) }))
       .filter(l => l.listings.length > 0)
       .sort((a, b) => specificity(b.spec) - specificity(a.spec)); // most specific first
     const originalOf = new Map<string, string>(); // listing-set signature -> the page that owns it
