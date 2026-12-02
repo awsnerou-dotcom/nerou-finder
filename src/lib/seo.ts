@@ -89,7 +89,7 @@ export const TX_INFO: Record<Tx, { types: string[]; en: string; ar: string; enTi
 };
 
 /** Arabic names for the commonest districts, used when the location table has none. */
-const AR_FALLBACK: Record<string, string> = {
+export const AR_FALLBACK: Record<string, string> = {
   "west bay": "الخليج الغربي", "the pearl": "اللؤلؤة", "pearl qatar": "اللؤلؤة", "the pearl qatar": "اللؤلؤة", "porto arabia": "بورتو أرابيا", "the pearl-qatar": "اللؤلؤة", "lusail": "لوسيل", "lusail city": "لوسيل",
   "al sadd": "السد", "al waab": "الوعب", "old airport": "المطار القديم", "msheireb": "مشيرب", "bin mahmoud": "بن محمود",
   "doha": "الدوحة", "al rayyan": "الريان", "al wakrah": "الوكرة", "al khor": "الخور", "umm salal": "أم صلال",
@@ -121,6 +121,11 @@ export interface LandingSpec {
   area?: string; // area slug
   beds?: number; // bedrooms, only for the home types people search by size ("2 BHK apartments")
 }
+
+/** Pages that real searches asked for and the site may show although they are small. Set from the Google results (queryGaps.ts). */
+let demandSpecs: LandingSpec[] = [];
+export function setDemandSpecs(specs: LandingSpec[]): void { demandSpecs = specs; }
+export function getDemandSpecs(): LandingSpec[] { return demandSpecs; }
 
 /** The types people search by number of bedrooms, and the sizes that get their own page. */
 export const BEDROOM_TYPES = ["apartments", "villas"];
@@ -200,8 +205,9 @@ function specificity(s: LandingSpec): number {
  * people actually make - and the others keep working for visitors but point their canonical at it,
  * so the site does not offer search engines a pile of near-identical pages.
  */
-export function buildLandingPages(properties: Property[]): Landing[] {
+export function buildLandingPages(properties: Property[], demanded: LandingSpec[] = demandSpecs): Landing[] {
   const live = properties.filter(isPublishedListing);
+  const wanted = new Set(demanded.map(landingPath));
   const areas = new Set(live.map(p => areaSlug(p.district || "")).filter(Boolean));
   const out: Landing[] = [];
   for (const tx of ["rent", "sale"] as Tx[]) {
@@ -218,7 +224,8 @@ export function buildLandingPages(properties: Property[]): Landing[] {
         const parent = listingsFor(live, { tx, type, area }).length;
         for (const beds of BEDROOM_COUNTS) {
           const n = listingsFor(live, { tx, type, area, beds }).length;
-          if (n >= BEDROOM_MIN_LISTINGS && n < parent) specs.push({ tx, type, area, beds });
+          // a size with ONE listing gets a page only when people are really searching for it (see queryGaps.ts)
+          if ((n >= BEDROOM_MIN_LISTINGS || (n >= 1 && wanted.has(landingPath({ tx, type, area, beds })))) && n < parent) specs.push({ tx, type, area, beds });
         }
       }
     }

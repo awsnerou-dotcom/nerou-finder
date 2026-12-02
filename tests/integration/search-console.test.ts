@@ -86,4 +86,21 @@ describe("the Search Console connection", () => {
     expect(view.body.summary.impressions).toBe(130);
     expect(view.body.error).toContain("invalid grant");
   });
+
+  it("lists what people search for that the site has no homes for, and lets the owner switch the automatic pages off", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const rows = [{ keys: ["https://www.neroufinder.com/", "warehouses for sale in lusail"], clicks: 0, impressions: 25, position: 14 }];
+    expect(await refreshSearchConsole({ account, stateFile, send: google(rows) })).toEqual({ ok: true });
+    const view = await request(app).get("/api/admin/search-console").set(admin()).expect(200);
+    const gap = (view.body.demand as { query: string; status: string; listings: number }[]).find(d => d.query === "warehouses for sale in lusail");
+    // the test database may or may not hold such a listing: either way the phrase is understood and judged by the homes that exist
+    expect(gap).toBeTruthy();
+    expect(["no-supply", "covered"]).toContain(gap!.status);
+    expect(view.body.autoPagesOff).toBeFalsy();
+    await request(app).post("/api/admin/search-console/auto-pages").send({ on: false }).expect(401);
+    const off = await request(app).post("/api/admin/search-console/auto-pages").set(admin()).send({ on: false }).expect(200);
+    expect(off.body.autoPagesOff).toBe(true);
+    await request(app).post("/api/admin/search-console/auto-pages").set(admin()).send({ on: "yes" }).expect(400);
+    await request(app).post("/api/admin/search-console/auto-pages").set(admin()).send({ on: true }).expect(200);
+  });
 });

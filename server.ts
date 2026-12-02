@@ -165,6 +165,8 @@ import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
 import type { SearchSummary } from "./src/lib/searchConsole.js";
 import { cacheControlFor } from "./src/lib/staticHeaders.js";
+import { analyseDemand } from "./src/lib/queryGaps.js";
+import type { Demand } from "./src/lib/queryGaps.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -180,6 +182,7 @@ import {
   parseLandingPath,
   landingPath,
   buildLandingPages,
+  setDemandSpecs,
   landingText,
   landingLabel,
   relatedLandings,
@@ -190,6 +193,7 @@ import {
   listingCrumbs,
   SITE_NAME_AR
 } from "./src/lib/seo.js";
+import type { LandingSpec } from "./src/lib/seo.js";
 import {
   applyHead,
   applyRootContent,
@@ -10341,7 +10345,19 @@ function seoPopularSearches(db: DatabaseState, lang: SeoLang, limit = 12) {
 
 // ---- Google Search Console (src/lib/searchConsole.ts): pages close to the first page of results get more links ----
 
-interface SearchConsoleState { fetchedAt?: string; site?: string; from?: string; to?: string; error?: string; boostOff?: boolean; summary?: SearchSummary }
+interface SearchConsoleState {
+  fetchedAt?: string; site?: string; from?: string; to?: string; error?: string; boostOff?: boolean; summary?: SearchSummary;
+  /** what people searched that the site understands, and what it did about each (src/lib/queryGaps.ts) */
+  demand?: Demand[];
+  /** the small pages switched on because people search for them and we have the homes */
+  publish?: LandingSpec[];
+  autoPagesOff?: boolean;
+}
+
+/** The pages switched on by real searches, or none when the owner has turned that off. */
+function applyDemandPages(state: SearchConsoleState) {
+  setDemandSpecs(state.autoPagesOff ? [] : (state.publish || []));
+}
 
 let searchConsoleCache: SearchConsoleState | null = null;
 const searchConsoleFile = () => path.join(uploadsDir, ".search-console.json");
@@ -10349,12 +10365,14 @@ const searchConsoleFile = () => path.join(uploadsDir, ".search-console.json");
 function searchConsoleState(): SearchConsoleState {
   if (!searchConsoleCache) {
     try { searchConsoleCache = JSON.parse(fs.readFileSync(searchConsoleFile(), "utf-8")) as SearchConsoleState; } catch { searchConsoleCache = {}; }
+    applyDemandPages(searchConsoleCache);
   }
   return searchConsoleCache;
 }
 
 function saveSearchConsole(state: SearchConsoleState, stateFile = searchConsoleFile()) {
   searchConsoleCache = state;
+  applyDemandPages(state);
   try { fs.writeFileSync(stateFile, JSON.stringify(state)); } catch (err) { console.error("Could not save the Search Console results:", err); }
 }
 
@@ -10366,7 +10384,9 @@ export async function refreshSearchConsole(opts: { send?: typeof fetch; now?: nu
   try {
     const host = new URL(process.env.APP_URL || "https://neroufinder.com").host;
     const got = await fetchSearchRows(account, host, { send: opts.send, now });
-    saveSearchConsole({ boostOff: searchConsoleState().boostOff, fetchedAt: new Date(now).toISOString(), site: got.site, from: got.from, to: got.to, summary: summarise(got.rows, got.pages, got.totals) }, opts.stateFile);
+    const before = searchConsoleState();
+    const gaps = analyseDemand(got.rows, readDb().properties);
+    saveSearchConsole({ boostOff: before.boostOff, autoPagesOff: before.autoPagesOff, fetchedAt: new Date(now).toISOString(), site: got.site, from: got.from, to: got.to, summary: summarise(got.rows, got.pages, got.totals), demand: gaps.demand, publish: gaps.publish }, opts.stateFile);
     return { ok: true };
   } catch (err: any) {
     const error = String(err?.message || err).slice(0, 400);
@@ -11115,6 +11135,14 @@ app.post("/api/admin/search-console/refresh", async (req, res) => {
   res.json(searchConsoleView(readDb()));
 });
 
+app.post("/api/admin/search-console/auto-pages", (req, res) => {
+  if (typeof req.body?.on !== "boolean") return res.status(400).json({ error: "Say whether it is on or off." });
+  saveSearchConsole({ ...searchConsoleState(), autoPagesOff: !req.body.on });
+  const actor = getAuditActor(req);
+  logAudit(actor.id, actor.name, actor.role, "SEO_AUTO_PAGES", "search-console", "Seo", { on: req.body.on });
+  res.json(searchConsoleView(readDb()));
+});
+
 app.post("/api/admin/search-console/boost", (req, res) => {
   if (typeof req.body?.on !== "boolean") return res.status(400).json({ error: "Say whether it is on or off." });
   saveSearchConsole({ ...searchConsoleState(), boostOff: !req.body.on });
@@ -11562,6 +11590,7 @@ async function startServer() {
   setInterval(crmSweep, 60 * 60 * 1000);
 
   // Google Search Console results, once a day when the owner has connected it (Google's figures change daily).
+  searchConsoleState(); // reads the saved results now, which also switches on the pages real searches asked for
   const searchSweep = () => {
     const last = Date.parse(searchConsoleState().fetchedAt || "");
     if (!(Date.now() - last < 20 * 3600_000)) void refreshSearchConsole();

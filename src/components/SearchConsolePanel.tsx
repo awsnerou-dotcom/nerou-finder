@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { Button } from "./ui/Button.js";
 import type { SearchSummary, PageResult } from "../lib/searchConsole.js";
+import type { Demand } from "../lib/queryGaps.js";
 
 interface View {
   configured: boolean; accountEmail: string | null; keyUnreadable: boolean; fetchedAt?: string; site?: string; from?: string; to?: string; error?: string; boostOff?: boolean;
   summary?: SearchSummary; boosted: { path: string; label: string }[];
+  demand?: Demand[]; autoPagesOff?: boolean;
 }
 
 const auth = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("token") || ""}` });
@@ -83,6 +85,46 @@ export default function SearchConsolePanel({ isRtl }: { isRtl: boolean }) {
               {s.impressions === 0 && <p className="text-ink-muted">{t("Google has no results for these days yet.", "لا توجد لدى Google نتائج لهذه الأيام بعد.")}</p>}
             </>
           )}
+          {view.demand && view.demand.length > 0 && (() => {
+            const rows = view.demand!;
+            const none = rows.filter(d => d.status === "no-supply");
+            const made = rows.filter(d => d.status === "publish");
+            return (
+              <div className="space-y-3" data-testid="demand-gaps">
+                {none.length > 0 && (
+                  <div className="space-y-1">
+                    <h5 className="font-bold text-ink">{t("People search for these and we have no homes: find some", "يبحث الناس عنها وليس عندنا عقارات لها: ابحث عنها")}</h5>
+                    <ul className="divide-y divide-surface-2 max-h-56 overflow-y-auto">
+                      {none.map(d => (
+                        <li key={d.path} className="py-1.5 flex items-center justify-between gap-3">
+                          <bdi className="text-ink truncate">{d.query}</bdi>
+                          <span className="text-ink-muted whitespace-nowrap">{t("seen", "ظهور")} {d.impressions}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {made.length > 0 && (
+                  <div className="space-y-1">
+                    <h5 className="font-bold text-ink">{t("Pages switched on by real searches", "صفحات فُعّلت تلقائياً بسبب عمليات بحث حقيقية")}</h5>
+                    <ul className="divide-y divide-surface-2">
+                      {made.map(d => (
+                        <li key={d.path} className="py-1.5 flex items-center justify-between gap-3">
+                          <a href={d.path} target="_blank" rel="noopener noreferrer" className="text-ink hover:underline truncate"><bdi>{d.query}</bdi><span className="block text-[10px] text-ink-muted truncate" dir="ltr">{d.path}</span></a>
+                          <span className="text-ink-muted whitespace-nowrap">{t("seen", "ظهور")} {d.impressions}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+          <label className="flex items-start gap-2 text-ink cursor-pointer">
+            <input type="checkbox" checked={!view.autoPagesOff} disabled={busy} onChange={e => call("/api/admin/search-console/auto-pages", { method: "POST", body: JSON.stringify({ on: e.target.checked }) })} className="mt-0.5 accent-gold" />
+            <span>{t("Automatically switch on small pages that people really search for (only where we have the homes)", "فعّل تلقائياً الصفحات الصغيرة التي يبحث عنها الناس فعلاً (فقط حيث توجد عقارات)")}
+              <span className="block text-ink-muted">{view.autoPagesOff ? t("Off.", "متوقف.") : t("On. A page is never made without homes on it.", "يعمل. لا تُنشأ صفحة بدون عقارات عليها.")}</span></span>
+          </label>
           <label className="flex items-start gap-2 text-ink cursor-pointer">
             <input type="checkbox" checked={!view.boostOff} disabled={busy} onChange={e => call("/api/admin/search-console/boost", { method: "POST", body: JSON.stringify({ on: e.target.checked }) })} className="mt-0.5 accent-gold" />
             <span>{t("Automatically add links to the pages close to the first page", "أضف روابط تلقائياً للصفحات القريبة من الصفحة الأولى")}
