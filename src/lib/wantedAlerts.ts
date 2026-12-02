@@ -22,9 +22,30 @@ export interface WantedCriteria {
   maxPrice?: number;
 }
 
+/** A browser's push address for one device (what the browser gave the page when the visitor allowed notifications). */
+export interface PushSub { endpoint: string; keys: { p256dh: string; auth: string } }
+
+/** Only the push services the browsers themselves use: the server will post to this address, so it must never be an address of someone's choosing. */
+const PUSH_HOSTS = ["fcm.googleapis.com", "push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
+const B64URL = /^[A-Za-z0-9_-]{8,200}={0,2}$/;
+
+export function cleanPushSubscription(input: unknown): PushSub | null {
+  const src = (input && typeof input === "object" ? input : {}) as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+  if (typeof src.endpoint !== "string" || src.endpoint.length > 700) return null;
+  let url: URL;
+  try { url = new URL(src.endpoint); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
+  if (!PUSH_HOSTS.some(h => url.hostname === h || url.hostname.endsWith(`.${h}`))) return null;
+  const p256dh = src.keys?.p256dh, auth = src.keys?.auth;
+  if (typeof p256dh !== "string" || typeof auth !== "string" || !B64URL.test(p256dh) || !B64URL.test(auth)) return null;
+  return { endpoint: src.endpoint, keys: { p256dh, auth } };
+}
+
 export interface WantedAlert {
   id: string;
-  email: string;
+  /** an alert can reach the visitor by email, by a notification on their device, or both */
+  email?: string;
+  push?: PushSub;
   lang: WantedLang;
   criteria: WantedCriteria;
   /** the secret in the confirm and stop links */
@@ -127,13 +148,23 @@ const sameCriteria = (a: WantedCriteria, b: WantedCriteria) => JSON.stringify(a,
 
 export type AddResult = { status: "created" | "exists"; alert: WantedAlert } | { status: "limit" | "full" };
 
-export function addAlert(store: WantedStore, input: { email: string; lang: WantedLang; criteria: WantedCriteria }, now: number, token: string): AddResult {
-  const mine = store.alerts.filter(a => a.email === input.email && !a.notifiedAt);
+/** Who an alert belongs to: the address, or the device when there is no address. */
+const ownerOf = (a: { email?: string; push?: PushSub }) => a.email || a.push?.endpoint || "";
+
+export function addAlert(store: WantedStore, input: { email?: string; push?: PushSub; lang: WantedLang; criteria: WantedCriteria }, now: number, token: string): AddResult {
+  const owner = input.email || input.push?.endpoint || "";
+  if (!owner) return { status: "full" };
+  const mine = store.alerts.filter(a => ownerOf(a) === owner && !a.notifiedAt);
   const same = mine.find(a => sameCriteria(a.criteria, input.criteria));
   if (same) return { status: "exists", alert: same };
   if (mine.length >= MAX_ALERTS_PER_EMAIL) return { status: "limit" };
   if (store.alerts.length >= MAX_ALERTS_TOTAL) return { status: "full" };
-  const alert: WantedAlert = { id: `wa-${now.toString(36)}-${token.slice(0, 6)}`, email: input.email, lang: input.lang, criteria: input.criteria, token, createdAt: new Date(now).toISOString() };
+  const alert: WantedAlert = {
+    id: `wa-${now.toString(36)}-${token.slice(0, 6)}`, ...(input.email ? { email: input.email } : {}), ...(input.push ? { push: input.push } : {}),
+    lang: input.lang, criteria: input.criteria, token, createdAt: new Date(now).toISOString(),
+    // allowing notifications on the device is itself the consent; an address has to be confirmed from its email
+    ...(!input.email && input.push ? { confirmedAt: new Date(now).toISOString() } : {})
+  };
   store.alerts.push(alert);
   return { status: "created", alert };
 }
@@ -212,5 +243,17 @@ export function wantedMatchEmail(o: { criteria: WantedCriteria; homes: { title: 
       button(o.searchUrl, "See it now / شاهده الآن") +
       bi(`This alert is now finished and we will not email you again about it. You can set a new one any time. <a href="${esc(o.stopUrl)}">Remove my address</a>`,
         `انتهى هذا التنبيه ولن نراسلك بشأنه مرة أخرى، ويمكنك إنشاء تنبيه جديد في أي وقت. <a href="${esc(o.stopUrl)}">احذف عنواني</a>`)
+  };
+}
+
+/** The notification a device shows: short, in the visitor's language, opening the home (or the site when there are several). */
+export function wantedPushPayload(o: { lang: WantedLang; homes: { title: string; price: number; id: string }[]; origin: string }): { title: string; body: string; url: string } {
+  const ar = o.lang === "ar";
+  const first = o.homes[0];
+  const price = `QAR ${Math.round(first.price).toLocaleString("en-US")}`;
+  return {
+    title: ar ? "عقار جديد يطابق طلبك" : "A property you wanted was listed",
+    body: o.homes.length > 1 ? (ar ? `${o.homes.length} عقارات جديدة تطابق بحثك` : `${o.homes.length} new properties match your search`) : `${first.title.slice(0, 80)} — ${price}`,
+    url: o.homes.length === 1 ? `${o.origin}/properties/${first.id}` : o.origin
   };
 }

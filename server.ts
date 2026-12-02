@@ -165,7 +165,8 @@ import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
 import type { SearchSummary } from "./src/lib/searchConsole.js";
 import { cacheControlFor } from "./src/lib/staticHeaders.js";
-import { addAlert, cleanCriteria, confirmAlert, removeAlert, sweepStore, validEmail, wantedConfirmEmail, wantedMatchEmail } from "./src/lib/wantedAlerts.js";
+import { addAlert, cleanCriteria, cleanPushSubscription, confirmAlert, removeAlert, sweepStore, validEmail, wantedConfirmEmail, wantedMatchEmail, wantedPushPayload } from "./src/lib/wantedAlerts.js";
+import type { PushSub } from "./src/lib/wantedAlerts.js";
 import type { WantedStore } from "./src/lib/wantedAlerts.js";
 import { analyseDemand } from "./src/lib/queryGaps.js";
 import type { Demand } from "./src/lib/queryGaps.js";
@@ -9841,29 +9842,91 @@ export function runWantedSweep(opts: { db?: DatabaseState; now?: number; origin?
   const published = db.properties.filter(p => p.listingStatus === ListingStatus.PUBLISHED && p.verificationStatus === VerificationStatus.APPROVED);
   const due = sweepStore(store, published, now);
   for (const { alert, homes } of due) {
-    const stopUrl = `${origin}/api/wanted-alerts/stop?token=${alert.token}`;
-    sendWantedEmail(alert.email, alert.lang, wantedMatchEmail({
-      criteria: alert.criteria, searchUrl: origin, stopUrl,
-      homes: homes.map(h => ({ title: h.title, price: h.price, district: h.district || "", url: `${origin}/properties/${h.id}` }))
-    }), "wanted_alert_match");
+    if (alert.email) {
+      const stopUrl = `${origin}/api/wanted-alerts/stop?token=${alert.token}`;
+      sendWantedEmail(alert.email, alert.lang, wantedMatchEmail({
+        criteria: alert.criteria, searchUrl: origin, stopUrl,
+        homes: homes.map(h => ({ title: h.title, price: h.price, district: h.district || "", url: `${origin}/properties/${h.id}` }))
+      }), "wanted_alert_match");
+    }
+    if (alert.push) void pushToDevice(alert.push, wantedPushPayload({ lang: alert.lang, homes, origin }));
   }
   saveWanted();
   return due.length;
 }
 
+// ---- Notifications on the visitor's device (the installed app, or the browser) ----
+// The server signs each notification with its own key pair (VAPID). The pair is made on first use and kept on the persistent disk, so
+// nothing has to be pasted anywhere; VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in the environment replace it when someone prefers that.
+interface VapidKeys { publicKey: string; privateKey: string }
+let vapidCache: VapidKeys | null = null;
+// web-push is an ES module: loaded when first needed (a plain require of it would not work from the compiled server)
+const loadWebPush = () => import("web-push");
+async function vapidKeys(): Promise<VapidKeys> {
+  if (vapidCache) return vapidCache;
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) return (vapidCache = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY });
+  const file = process.env.VAPID_KEYS_FILE || path.join(uploadsDir, ".vapid-keys.json");
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, "utf-8"));
+    if (saved?.publicKey && saved?.privateKey) return (vapidCache = saved);
+  } catch { /* none yet */ }
+  const fresh = (await loadWebPush()).generateVAPIDKeys();
+  try { fs.writeFileSync(file, JSON.stringify(fresh), { mode: 0o600 }); } catch (err) { console.error("Could not save the notification keys:", err); }
+  return (vapidCache = fresh);
+}
+
+type PushPayload = { title: string; body: string; url: string };
+type PushSender = (sub: PushSub, payload: PushPayload) => Promise<void>;
+const realPushSender: PushSender = async (sub, payload) => {
+  const keys = await vapidKeys();
+  await (await loadWebPush()).sendNotification(sub, JSON.stringify(payload), {
+    TTL: 24 * 3600, urgency: "normal", vapidDetails: { subject: wantedOrigin(), publicKey: keys.publicKey, privateKey: keys.privateKey }
+  });
+};
+let pushSender: PushSender = realPushSender;
+/** For tests: replaces the sender (and puts the real one back when called with no argument). */
+export function setPushSender(fn?: PushSender): void { pushSender = fn || realPushSender; }
+
+/** Sends one notification. A device that has gone (app removed, permission withdrawn) answers 404/410: it is forgotten. Never throws. */
+async function pushToDevice(sub: PushSub, payload: PushPayload): Promise<void> {
+  try {
+    await pushSender(sub, payload);
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.statusCode === 410) {
+      for (const a of wantedStore().alerts) if (a.push?.endpoint === sub.endpoint) delete a.push;
+      saveWanted();
+    } else {
+      console.error("Notification could not be sent:", err?.statusCode || err?.message || err);
+    }
+  }
+}
+
+app.get("/api/push/public-key", async (_req, res) => {
+  try {
+    res.set("Cache-Control", "no-store").json({ key: (await vapidKeys()).publicKey });
+  } catch (err) {
+    console.error("Could not prepare the notification key:", err);
+    res.status(500).json({ error: "Notifications are not available right now." });
+  }
+});
+
 app.post("/api/wanted-alerts", publicWriteRateLimiter, (req, res) => {
-  const email = validEmail(req.body?.email);
-  if (!email) return res.status(400).json({ error: "Enter a valid email address." });
+  // the visitor can be reached by email, by a notification on this device, or both
+  const push = req.body?.push ? cleanPushSubscription(req.body.push) : null;
+  if (req.body?.push && !push) return res.status(400).json({ error: "This device could not be registered for notifications." });
+  const typedEmail = String(req.body?.email ?? "").trim() !== "";
+  const email = typedEmail ? validEmail(req.body?.email) : null;
+  if ((typedEmail && !email) || (!email && !push)) return res.status(400).json({ error: "Enter a valid email address." });
   const criteria = cleanCriteria(req.body?.criteria);
   if (!criteria) return res.status(400).json({ error: "Choose what you are looking for first: rent or buy, a kind of home, or an area." });
   if (req.body?.consent !== true) return res.status(400).json({ error: "Please agree to receive the email." });
   const lang = req.body?.lang === "ar" ? "ar" : "en";
-  const result = addAlert(wantedStore(), { email, lang, criteria }, Date.now(), crypto.randomBytes(18).toString("hex"));
+  const result = addAlert(wantedStore(), { ...(email ? { email } : {}), ...(push ? { push } : {}), lang, criteria }, Date.now(), crypto.randomBytes(18).toString("hex"));
   if (result.status === "limit") return res.status(429).json({ error: "You already have 3 alerts on this address. Wait for one to arrive, or cancel one from its email." });
   if (result.status === "full") return res.status(503).json({ error: "Alerts are busy right now. Please try again later." });
   if (result.status === "created") {
     const origin = wantedOrigin(req);
-    sendWantedEmail(email, lang, wantedConfirmEmail({
+    if (email) sendWantedEmail(email, lang, wantedConfirmEmail({
       criteria, confirmUrl: `${origin}/api/wanted-alerts/confirm?token=${result.alert.token}`, stopUrl: `${origin}/api/wanted-alerts/stop?token=${result.alert.token}`
     }), "wanted_alert_confirm");
     saveWanted();

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
-  MAX_ALERTS_PER_EMAIL, addAlert, cleanCriteria, confirmAlert, describeCriteria, matchesWanted, removeAlert, sweepStore, tidyStore,
+  MAX_ALERTS_PER_EMAIL, addAlert, cleanPushSubscription, wantedPushPayload, cleanCriteria, confirmAlert, describeCriteria, matchesWanted, removeAlert, sweepStore, tidyStore,
   validEmail, wantedConfirmEmail, wantedMatchEmail
 } from "../../src/lib/wantedAlerts.js";
 import type { WantedStore } from "../../src/lib/wantedAlerts.js";
@@ -148,12 +148,54 @@ describe("the box on an empty search", () => {
     const Box = (await import("../../src/components/WantedAlertBox.js")).default;
     const c = { transactionType: "FOR_RENT" };
     const en = renderToString(React.createElement(Box, { criteria: c, isRtl: false }));
-    expect(en).toContain("Email me when one is listed");
+    expect(en).toContain("Tell me when one is listed");
     expect(en).toContain('type="email"');
     expect(en).toMatch(/<button[^>]*disabled/);
     expect(en).not.toMatch(/type="checkbox"[^>]*checked/);
     const ar = renderToString(React.createElement(Box, { criteria: c, isRtl: true, defaultEmail: "a@b.com" }));
-    expect(ar).toContain("راسلني عند توفر عقار مطابق");
+    expect(ar).toContain("أخبرني عند توفر عقار مطابق");
     expect(ar).toContain('value="a@b.com"');
+  });
+});
+
+describe("notifications on a device", () => {
+  const good = { endpoint: "https://fcm.googleapis.com/fcm/send/abc123", keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } };
+  it("accepts a real push address and refuses anything else, so the server never posts to a stranger's address", () => {
+    expect(cleanPushSubscription(good)).toEqual(good);
+    expect(cleanPushSubscription({ ...good, endpoint: "https://updates.push.services.mozilla.com/wpush/v2/xyz" })).toBeTruthy();
+    expect(cleanPushSubscription({ ...good, endpoint: "https://web.push.apple.com/QGx" })).toBeTruthy();
+    for (const endpoint of ["http://fcm.googleapis.com/x", "https://evil.example.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/x", "https://localhost/x", "https://169.254.169.254/latest", "https://user:pw@fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x", "not a url"]) {
+      expect(cleanPushSubscription({ ...good, endpoint }), endpoint).toBeNull();
+    }
+    expect(cleanPushSubscription({ endpoint: good.endpoint, keys: { p256dh: "x", auth: "y" } })).toBeNull();
+    expect(cleanPushSubscription({ endpoint: good.endpoint })).toBeNull();
+    expect(cleanPushSubscription(null)).toBeNull();
+  });
+  it("a device-only alert is active at once; an alert with an address waits for its email to be confirmed", () => {
+    const s = fresh();
+    const c = cleanCriteria({ transactionType: "FOR_RENT" })!;
+    const a = (addAlert(s, { push: good, lang: "en", criteria: c }, 5, tok()) as any).alert;
+    expect(a.confirmedAt).toBeTruthy();
+    expect(a.email).toBeUndefined();
+    const b = (addAlert(s, { email: "a@x.com", push: { ...good, endpoint: "https://fcm.googleapis.com/fcm/send/other" }, lang: "en", criteria: c }, 5, tok()) as any).alert;
+    expect(b.confirmedAt).toBeUndefined();
+    expect(addAlert(s, { push: good, lang: "en", criteria: c }, 6, tok()).status).toBe("exists");
+  });
+  it("words the notification in the visitor's language and opens the home, or the site when there are several", () => {
+    const one = wantedPushPayload({ lang: "en", origin: "https://x", homes: [{ id: "p1", title: "Villa in Lusail", price: 21000 }] });
+    expect(one).toEqual({ title: "A property you wanted was listed", body: "Villa in Lusail — QAR 21,000", url: "https://x/properties/p1" });
+    const many = wantedPushPayload({ lang: "ar", origin: "https://x", homes: [{ id: "a", title: "A", price: 1 }, { id: "b", title: "B", price: 2 }] });
+    expect(many.body).toContain("2 عقارات");
+    expect(many.url).toBe("https://x");
+  });
+});
+
+describe("the device helper", () => {
+  it("turns the server's URL-safe key into the bytes the browser wants", async () => {
+    const { urlBase64ToBytes, pushSupported } = await import("../../src/lib/devicePush.js");
+    expect(Array.from(urlBase64ToBytes("AQID"))).toEqual([1, 2, 3]);
+    expect(Array.from(urlBase64ToBytes("-_8"))).toEqual([251, 255]);
+    expect(pushSupported({})).toBe(false);
+    expect(pushSupported({ Notification: {}, PushManager: {}, navigator: { serviceWorker: {} } })).toBe(true);
   });
 });

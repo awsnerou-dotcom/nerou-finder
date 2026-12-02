@@ -3,19 +3,25 @@ import request from "supertest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, runWantedSweep } from "../../server.js";
+import { app, runWantedSweep, setPushSender } from "../../server.js";
 import { initDb, readDb } from "../../server-db.js";
 import { uniqueIp } from "../helpers.js";
 
 let dbReady = false;
 const file = path.join(os.tmpdir(), `nf-wanted-${process.pid}-${Date.now()}.json`);
 const realFile = process.env.WANTED_ALERTS_FILE;
+const vapidFile = path.join(os.tmpdir(), `nf-vapid-${process.pid}-${Date.now()}.json`);
+const realVapid = process.env.VAPID_KEYS_FILE;
 beforeAll(async () => {
   process.env.WANTED_ALERTS_FILE = file; // never the real list
+  process.env.VAPID_KEYS_FILE = vapidFile;
   try { await initDb(); dbReady = true; } catch (err) { console.warn("Skipping DB-backed integration tests - no reachable test database:", err); }
 });
 afterAll(() => {
+  setPushSender();
   fs.rmSync(file, { force: true });
+  fs.rmSync(vapidFile, { force: true });
+  if (realVapid === undefined) delete process.env.VAPID_KEYS_FILE; else process.env.VAPID_KEYS_FILE = realVapid;
   if (realFile === undefined) delete process.env.WANTED_ALERTS_FILE; else process.env.WANTED_ALERTS_FILE = realFile;
 });
 
@@ -86,5 +92,55 @@ describe("Tell me when one is listed", () => {
     for (let i = 0; i < 3; i++) expect((await ask({ email: who, criteria: { transactionType: "FOR_SALE", districts: [`Zone ${i} ${tag}`] }, consent: true })).status).toBe(200);
     const over = await ask({ email: who, criteria: { transactionType: "FOR_SALE", districts: [`Zone 9 ${tag}`] }, consent: true });
     expect(over.status).toBe(429);
+  });
+});
+
+describe("Notifications on the device", () => {
+  const sub = (id: string) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${tag}-${id}`, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } });
+  const DISTRICT2 = `Pushville ${tag}`;
+  const villa = (id: string) => ({ ...newVilla(id), district: DISTRICT2 });
+
+  it("gives the app the server's public key, the same every time", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const a = await request(app).get("/api/push/public-key").expect(200);
+    const b = await request(app).get("/api/push/public-key").expect(200);
+    expect(a.body.key).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+    expect(b.body.key).toBe(a.body.key);
+    expect(a.headers["cache-control"]).toContain("no-store");
+  });
+
+  it("refuses a push address that is not a browser push service", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const bad = await ask({ push: { ...sub("x"), endpoint: "https://169.254.169.254/latest/meta-data" }, criteria: { transactionType: "FOR_RENT" }, consent: true });
+    expect(bad.status).toBe(400);
+    expect((await ask({ criteria: { transactionType: "FOR_RENT" }, consent: true })).status).toBe(400); // no way to reach the visitor
+  });
+
+  it("sends one notification to a device-only alert when a matching home is published, and forgets a device that has gone", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const db = readDb();
+    const calls: { endpoint: string; title: string; body: string; url: string }[] = [];
+    setPushSender(async (s, p) => { calls.push({ endpoint: s.endpoint, ...p }); });
+    const c = { transactionType: "FOR_RENT", propertyType: "VILLA", districts: [DISTRICT2] };
+    expect((await ask({ push: sub("one"), criteria: c, consent: true, lang: "en" })).body).toEqual({ ok: true });
+    runWantedSweep({ db, now: Date.now() }); // learns what exists
+    db.properties.unshift(villa(`v-push-${tag}`) as never);
+    expect(runWantedSweep({ db, now: Date.now() })).toBe(1);
+    await new Promise(r => setTimeout(r, 20));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ endpoint: sub("one").endpoint, title: "A property you wanted was listed", url: expect.stringContaining(`/properties/v-push-${tag}`) });
+    db.properties.unshift(villa(`v-push2-${tag}`) as never);
+    expect(runWantedSweep({ db, now: Date.now() })).toBe(0);
+
+    // a device that answers "gone" is dropped from the list
+    const gone = { ...sub("gone") };
+    setPushSender(async () => { throw Object.assign(new Error("gone"), { statusCode: 410 }); });
+    expect((await ask({ push: gone, criteria: { ...c, propertyType: "VILLA", transactionType: "FOR_SALE" }, consent: true })).body).toEqual({ ok: true });
+    db.properties.unshift({ ...villa(`v-push3-${tag}`), transactionType: "FOR_SALE" } as never);
+    runWantedSweep({ db, now: Date.now() });
+    await new Promise(r => setTimeout(r, 20));
+    const saved = JSON.parse(fs.readFileSync(file, "utf-8")).alerts as { push?: { endpoint: string } }[];
+    expect(saved.some(a => a.push?.endpoint === gone.endpoint)).toBe(false);
+    setPushSender();
   });
 });

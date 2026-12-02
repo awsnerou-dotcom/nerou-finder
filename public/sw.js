@@ -58,3 +58,35 @@ self.addEventListener("fetch", (event) => {
       )
   );
 });
+
+// A notification from the site (a property someone asked to be told about was listed). The server sends a small JSON message;
+// pressing the notification opens the page it names, in the installed app if there is one.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = {}; }
+  const title = typeof data.title === "string" && data.title ? data.title : "Nerou Finder";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      icon: "/assets/icons/icon-192.png",
+      badge: "/assets/icons/icon-192.png",
+      data: { url: typeof data.url === "string" ? data.url : "/" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const raw = (event.notification.data && event.notification.data.url) || "/";
+  // only ever open a page of this site
+  let target = "/";
+  try { const u = new URL(raw, self.location.origin); if (u.origin === self.location.origin) target = u.pathname + u.search; } catch (e) { target = "/"; }
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      for (const w of windows) {
+        if ("focus" in w) { w.navigate(target).catch(() => {}); return w.focus(); }
+      }
+      return self.clients.openWindow(target);
+    })
+  );
+});
