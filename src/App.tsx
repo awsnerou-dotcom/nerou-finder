@@ -16,6 +16,7 @@ import { User, UserRole, Organization, OrganizationType, VerificationStatus, Tra
 import { useCurrency, CURRENCIES, CurrencyCode } from "./currencyContext.js";
 import { useTheme } from "./hooks/useTheme.js";
 import { stripLang, withLang } from "./lib/seo.js";
+import { realPhoto } from "./lib/stockPhotos.js";
 import PopularSearches from "./components/PopularSearches.js";
 import { homeTitle } from "./lib/pageTitle.js";
 import {
@@ -829,9 +830,9 @@ export default function App() {
                     {currentUser.role.replace("_", " ")}
                   </span>
                 </div>
-                {currentUser.avatarUrl ? (
+                {realPhoto(currentUser.avatarUrl) ? (
                   <img
-                    src={currentUser.avatarUrl}
+                    src={realPhoto(currentUser.avatarUrl)}
                     alt={currentUser.fullName}
                     className="w-8 h-8 rounded-full object-cover border border-gold"
                   />
@@ -965,9 +966,9 @@ export default function App() {
             ) : (
               <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
                 <div className="flex items-center gap-3 min-w-0">
-                  {currentUser.avatarUrl ? (
+                  {realPhoto(currentUser.avatarUrl) ? (
                     <img
-                      src={currentUser.avatarUrl}
+                      src={realPhoto(currentUser.avatarUrl)}
                       alt={currentUser.fullName}
                       className="w-9 h-9 rounded-full object-cover border border-gold shrink-0"
                     />

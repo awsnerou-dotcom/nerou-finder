@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from "react";
 import { Organization, User, UserRole, AdCampaign, SubscriptionPlan, Lead, Property, Project, LeadStatus, PropertyType, TransactionType } from "../types.js";
 import { ConfirmDialog } from "./ui/ConfirmDialog.js";
+import { realPhoto } from "../lib/stockPhotos.js";
 import {
   CreditCard,
   Briefcase,
@@ -220,7 +221,7 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
   const [orgPhone, setOrgPhone] = useState<string>(agency.phone || "");
   const [orgWhatsapp, setOrgWhatsapp] = useState<string>(agency.whatsapp || "");
   const [orgWebsite, setOrgWebsite] = useState<string>(agency.website || "");
-  const [orgLogoUrl, setOrgLogoUrl] = useState<string>(agency.logoUrl || "");
+  const [orgLogoUrl, setOrgLogoUrl] = useState<string>(realPhoto(agency.logoUrl));
   const [logoUploading, setLogoUploading] = useState<boolean>(false);
   const [savingOrgProfile, setSavingOrgProfile] = useState<boolean>(false);
 
@@ -936,7 +937,7 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
         active={activeTab}
         onSelect={(id) => setActiveTab(id as typeof activeTab)}
         identity={{
-          image: agency.logoUrl,
+          image: realPhoto(agency.logoUrl) || undefined,
           initial: agency.name || "?",
           title: isRtl ? agency.nameAr || agency.name : agency.name,
           subtitle: (
@@ -967,7 +968,7 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
             persona="agencyAdmin"
             userId={currentUser.id}
             isRtl={isRtl}
-            facts={{ verified: agency.verificationStatus === "APPROVED", listings: orgProperties.length, waitingLeads: waitingCount, profileFilled: !!agency.logoUrl, teamSize: agents.length }}
+            facts={{ verified: agency.verificationStatus === "APPROVED", listings: orgProperties.length, waitingLeads: waitingCount, profileFilled: !!realPhoto(agency.logoUrl), teamSize: agents.length }}
             onGo={(tab) => { setActiveTab(tab as typeof activeTab); window.scrollTo({ top: 0, behavior: "smooth" }); }}
             onStartTour={() => { setTourMode("full"); setShowTour(true); setActiveTab("dashboard"); }}
           />
@@ -1075,8 +1076,8 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
                       <tr key={row.agent.id}>
                         <td className="px-4 py-2.5">
                           <div className="flex items-center gap-2">
-                            {row.agent.avatarUrl ? (
-                              <img src={row.agent.avatarUrl} alt={row.agent.fullName} className="w-7 h-7 rounded-full object-cover shrink-0" />
+                            {realPhoto(row.agent.avatarUrl) ? (
+                              <img src={realPhoto(row.agent.avatarUrl)} alt={row.agent.fullName} className="w-7 h-7 rounded-full object-cover shrink-0" />
                             ) : (
                               <span className="w-7 h-7 rounded-full bg-surface-2 text-ink font-bold flex items-center justify-center shrink-0 text-[10px]">
                                 {row.agent.fullName.charAt(0)}
@@ -1573,8 +1574,8 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
                 return (
                   <div key={agent.id} className="p-4 flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-3 min-w-0">
-                      {agent.avatarUrl ? (
-                        <img src={agent.avatarUrl} alt="" className="w-11 h-11 rounded-2xl object-cover shrink-0" />
+                      {realPhoto(agent.avatarUrl) ? (
+                        <img src={realPhoto(agent.avatarUrl)} alt="" className="w-11 h-11 rounded-2xl object-cover shrink-0" />
                       ) : (
                         <span className="w-11 h-11 rounded-2xl bg-violet-100 text-violet-700 font-serif font-bold text-lg flex items-center justify-center shrink-0">
                           {agent.fullName.charAt(0)}

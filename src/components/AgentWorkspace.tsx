@@ -22,6 +22,7 @@ import type { ParsedListing } from "../lib/listingFromText.js";
 import { profileSlug } from "../lib/profiles.js";
 import { isAgentVerified } from "../lib/agentVerification.js";
 import { leadStatusLabel } from "../lib/statusLabels.js";
+import { realPhoto } from "../lib/stockPhotos.js";
 import { agentAttention, topListings, waitingLeads } from "../lib/workspaceAttention.js";
 import React, { useState, useEffect } from "react";
 import {
@@ -306,7 +307,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
   const [bio, setBio] = useState<string>(agent.bio || "");
   const [languages, setLanguages] = useState<string>(agent.languages?.join(", ") || "");
   const [specialties, setSpecialties] = useState<string>(agent.specialties?.join(", ") || "");
-  const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string>(agent.avatarUrl || "");
+  const [currentAvatarUrl, setCurrentAvatarUrl] = useState<string>(realPhoto(agent.avatarUrl));
   const [avatarUploading, setAvatarUploading] = useState<boolean>(false);
 
   // Change Password form state
@@ -1483,7 +1484,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
         active={activeTab}
         onSelect={(id) => setActiveTab(id as typeof activeTab)}
         identity={{
-          image: agent.avatarUrl,
+          image: realPhoto(agent.avatarUrl) || undefined,
           initial: agent.fullName || "?",
           title: agent.fullName,
           subtitle: (
@@ -1529,7 +1530,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
             persona={effectiveAgentType === AgentType.INDEPENDENT_AGENT ? "independent" : "agencyAgent"}
             userId={agent.id}
             isRtl={isRtl}
-            facts={{ verified: isVerifiedAgent, listings: properties.length, waitingLeads: waitingCount, profileFilled: !!(agent.avatarUrl && agent.bio) }}
+            facts={{ verified: isVerifiedAgent, listings: properties.length, waitingLeads: waitingCount, profileFilled: !!(realPhoto(agent.avatarUrl) && agent.bio) }}
             onGo={(tab) => { setActiveTab(tab as typeof activeTab); window.scrollTo({ top: 0, behavior: "smooth" }); }}
             onStartTour={() => { setTourMode("full"); setShowTour(true); setActiveTab("dashboard"); }}
           />

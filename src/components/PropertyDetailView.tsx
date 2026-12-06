@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import { hasRooms, bedsText, bathsText } from "../lib/propertyFacts.js";
+import { realPhoto } from "../lib/stockPhotos.js";
 import {
   Property,
   NearbyPlace,
@@ -1230,12 +1231,16 @@ export default function PropertyDetailView({
                 {/* REPRESENTATIVE AGENCY CARD */}
                 <div className="bg-surface p-5 rounded-xl border border-border shadow-sm space-y-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-50 border border-border">
-                      <img
-                        src={agentInfo?.agentPhotoUrl || "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=150&h=150&q=80"}
-                        alt="Agent"
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-50 border border-border flex items-center justify-center text-gold font-bold">
+                      {realPhoto(agentInfo?.agentPhotoUrl) ? (
+                        <img
+                          src={realPhoto(agentInfo?.agentPhotoUrl)}
+                          alt={agentInfo?.agentName || agentInfo?.orgName || "Agent"}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span>{(agentInfo?.orgName || agentInfo?.agentName || "N").trim().charAt(0).toUpperCase()}</span>
+                      )}
                     </div>
                     <div>
                       <h4 className="font-serif text-sm font-semibold text-ink">

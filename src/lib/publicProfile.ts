@@ -8,6 +8,7 @@ import type { Organization, Property, Review, User } from "../types.js";
 import { isPublishedListing } from "./seo.js";
 import { findBySlug, profileSlug, publicReviewerName } from "./profiles.js";
 import { isAgentVerified } from "./agentVerification.js";
+import { realPhoto } from "./stockPhotos.js";
 import type { ProfileKind } from "./profiles.js";
 import type { AgentPerformance } from "./agentPerformance.js";
 
@@ -109,7 +110,7 @@ export function buildPublicProfile(db: ProfileSource, kind: ProfileKind, slug: s
       id: u.id,
       slug: agentSlug(u),
       name: u.fullName,
-      image: u.avatarUrl,
+      image: realPhoto(u.avatarUrl) || undefined,
       verified,
       verifiedLabel: verified ? getVerifiedBadgeLabel(u, org?.name, false) : undefined,
       verifiedLabelAr: verified ? getVerifiedBadgeLabel(u, org?.name, true) : undefined,
@@ -138,7 +139,7 @@ export function buildPublicProfile(db: ProfileSource, kind: ProfileKind, slug: s
     .map(u => ({
       slug: agentSlug(u),
       name: u.fullName,
-      image: u.avatarUrl,
+      image: realPhoto(u.avatarUrl) || undefined,
       verified: isAgentVerified(u, db.organizations),
       listings: live.filter(p => p.agentId === u.id).length
     }))
@@ -150,7 +151,7 @@ export function buildPublicProfile(db: ProfileSource, kind: ProfileKind, slug: s
     slug: orgSlug(o),
     name: o.name,
     nameAr: o.nameAr,
-    image: o.logoUrl,
+    image: realPhoto(o.logoUrl) || undefined,
     verified,
     subtitle: o.type === OrganizationType.DEVELOPER ? { en: "Developer", ar: "مطوّر عقاري" } : { en: "Real estate agency", ar: "مكتب عقاري" },
     phone: o.phone,

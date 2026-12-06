@@ -175,6 +175,7 @@ import { JOBS, engineKilled, isAvailableFlag, isKnownFlag } from "./src/lib/seoE
 import { cleanTouch } from "./src/lib/attribution.js";
 import { loadPageBlocks, pageHidden, pageRetired } from "./server-seo-pipeline.js";
 import { parentSpec } from "./src/lib/seoPages.js";
+import { listingFace, realPhoto } from "./src/lib/stockPhotos.js";
 import { registerSeoAdminRoutes } from "./server-seo-admin.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportLabel, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
@@ -1606,9 +1607,8 @@ app.post("/api/auth/signup", authRateLimiter, (req, res) => {
     const newOrg = {
       id: orgId,
       name: orgName || `${fullName}'s Group`,
-      logoUrl: orgType === "DEVELOPER"
-        ? "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=200&h=200&q=80"
-        : "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=200&h=200&q=80",
+      // no stand-in picture: the company adds its own logo (until then the screens show its initials)
+      logoUrl: "",
       type: orgType || "AGENCY",
       email,
       phone,
@@ -1682,7 +1682,8 @@ app.post("/api/auth/signup", authRateLimiter, (req, res) => {
     orgId,
     agentType,
     applicationStatus,
-    avatarUrl: `https://images.unsplash.com/photo-${effectiveRole === UserRole.AGENT ? "1560250097-0b93528c311a" : "1472099645785-5658abf4ff4e"}?auto=format&fit=crop&w=200&h=200&q=80`,
+    // no stand-in picture: a person's photo is theirs to add (a stock face shown as the admin's was the "demo" on their listings)
+    avatarUrl: "",
     bio: effectiveRole === UserRole.AGENT ? "Professional real estate specialist." : "Administrator account.",
     languages: ["English", "Arabic"],
     specialties: ["Pearl Qatar", "West Bay"],
@@ -2736,7 +2737,7 @@ app.get("/api/properties/:id/agent-info", (req, res) => {
 
   res.json({
     agentName: agent ? agent.fullName : null,
-    agentPhotoUrl: agent?.avatarUrl || org?.logoUrl || null,
+    agentPhotoUrl: listingFace({ isAgent: agent?.role === UserRole.AGENT, avatarUrl: agent?.avatarUrl, logoUrl: org?.logoUrl }),
     orgName: org ? org.name : null,
     phone: cleanedPhone,
     callNumber,
@@ -6172,7 +6173,7 @@ app.get("/api/directory", (req, res) => {
           id: u.id,
           type: "AGENT",
           name: u.fullName,
-          photoUrl: u.avatarUrl || null,
+          photoUrl: realPhoto(u.avatarUrl) || null,
           verifiedBadgeLabel: getVerifiedBadgeLabel(u, org?.name, false),
           verifiedBadgeLabelAr: getVerifiedBadgeLabel(u, org?.name, true),
           listingCount: publishedListings.length,
@@ -6194,7 +6195,7 @@ app.get("/api/directory", (req, res) => {
           id: o.id,
           type,
           name: o.name,
-          photoUrl: o.logoUrl || null,
+          photoUrl: realPhoto(o.logoUrl) || null,
           verifiedBadgeLabel: type === "AGENCY" ? "✓ Verified Agency" : "✓ Verified Developer",
           verifiedBadgeLabelAr: type === "AGENCY" ? "✓ مكتب موثّق" : "✓ مطور موثّق",
           averageRating: rating.average,
