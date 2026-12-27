@@ -3053,7 +3053,7 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
                     <span>{isRtl ? "مركز إدارة وتحليلات الذكاء الاصطناعي نيرو فايند" : "Nerou Find AI Management & Analytics Center"}</span>
                   </h3>
                   <p className="text-xs text-ink-muted mt-1">
-                    {isRtl ? "تخصيص سلوك محرك البحث، القوانين المتبعة، التحقق من التوافق ومراقبة تكلفة واستهلاك التوكن لنموذج Gemini." : "Customize search personality, enforce business constraints, optimize prompt variables and monitor real-time Gemini LLM tokens."}
+                    {isRtl ? "تخصيص سلوك محرك البحث، القوانين المتبعة، التحقق من التوافق ومراقبة تكلفة واستهلاك التوكن لنيرو إيجنت." : "Customize search personality, enforce business constraints, optimize prompt variables and monitor Nerou Agent tokens in real time."}
                   </p>
                 </div>
               </div>
@@ -3079,16 +3079,16 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
                         />
                       </div>
                       <div>
-                        <label className="block font-medium text-ink-muted mb-1">{isRtl ? "النموذج النشط من Google" : "Active Gemini Model"}</label>
+                        <label className="block font-medium text-ink-muted mb-1">{isRtl ? "إصدار نيرو إيجنت النشط" : "Active Nerou Agent version"}</label>
                         <select
                           value={aiModel}
                           onChange={(e) => setAiModel(e.target.value)}
                           className="w-full px-3 py-2 bg-surface border border-border rounded-lg focus:outline-none focus:border-gold font-medium text-ink"
                         >
-                          <option value="gemini-3.5-flash">Gemini 3.5 Flash (Default)</option>
-                          <option value="gemini-3.6-flash">Gemini 3.6 Flash (Recommended)</option>
-                          <option value="gemini-2.5-pro">Gemini 2.5 Pro (Precision Context)</option>
-                          <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                          <option value="gemini-3.5-flash">{isRtl ? "نيرو إيجنت القياسي" : "Nerou Agent Standard"}</option>
+                          <option value="gemini-3.6-flash">{isRtl ? "نيرو إيجنت المتقدم (موصى به)" : "Nerou Agent Advanced (Recommended)"}</option>
+                          <option value="gemini-2.5-pro">{isRtl ? "نيرو إيجنت الدقيق" : "Nerou Agent Precision"}</option>
+                          <option value="gemini-2.5-flash">{isRtl ? "نيرو إيجنت السريع" : "Nerou Agent Fast"}</option>
                         </select>
                       </div>
                     </div>
@@ -3253,7 +3253,7 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
                   <div className="bg-surface p-5 rounded-xl border border-border space-y-4">
                     <h4 className="font-serif text-sm font-bold text-ink flex items-center gap-1.5">
                       <Zap size={14} className="text-gold" />
-                      <span>{isRtl ? "متتبع استهلاك توكن Gemini" : "Gemini LLM Token Tracker"}</span>
+                      <span>{isRtl ? "متتبع استهلاك نيرو إيجنت" : "Nerou Agent Usage Tracker"}</span>
                     </h4>
                     <div className="h-36 bg-ink-inverse rounded-lg border border-border p-4 flex flex-col justify-between">
                       <div className="space-y-1">

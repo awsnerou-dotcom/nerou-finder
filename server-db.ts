@@ -47,6 +47,7 @@ import {
   DEFAULT_MONTHLY_BOOST_CAPS
 } from "./src/types.js";
 import { NEW_LEGAL_DOCUMENTS, upgradeSeededLegalDocuments } from "./src/data/legalTexts.js";
+import { renameAssistant } from "./src/lib/assistantName.js";
 import { DEFAULT_SUB_PLANS, upgradeSeededPlans } from "./src/data/plans.js";
 import { ADDED_LOCATIONS, withCoords } from "./src/data/qatarLocations.js";
 
@@ -803,8 +804,8 @@ const SEEDED_LEGAL_DOCUMENTS: LegalDocument[] = [
     slug: "ai-disclaimer",
     title: "AI Search & Content Disclaimer",
     titleAr: "إخلاء المسؤولية عن نتائج الذكاء الاصطناعي",
-    content: "Nerou Finder leverages Gemini-based AI technologies to analyze user requests, retrieve matching properties, and generate comparative summaries. While we strive to maximize accuracy, AI-generated content, scores, and match explanations are for informational purposes only and do not constitute financial, investment, or legal advice. Users must independently verify all property details, pricing, RERA status, and developer information with official registries or licensed representatives before making any financial commitments.",
-    contentAr: "تستخدم منصة نيرو فايندر تقنيات الذكاء الاصطناعي المتقدمة (جيميناي) لتحليل طلبات المستخدمين وجلب العقارات المناسبة وإعداد ملخصات المقارنة. رغم سعينا لضمان دقة البيانات، فإن النتائج والتفسيرات والتقييمات الصادرة عن الذكاء الاصطناعي هي لأغراض إرشادية وتثقيفية فقط، ولا تشكل نصيحة مالية أو استثمارية أو قانونية. يتعين على المستخدمين التحقق بشكل مستقل من تفاصيل العقار والأسعار والترخيص العقاري قبل اتخاذ أي قرار استثماري.",
+    content: "Nerou Finder uses Nerou Agent to analyze user requests, retrieve matching properties, and generate comparative summaries. While we strive to maximize accuracy, AI-generated content, scores, and match explanations are for informational purposes only and do not constitute financial, investment, or legal advice. Users must independently verify all property details, pricing, RERA status, and developer information with official registries or licensed representatives before making any financial commitments.",
+    contentAr: "تستخدم منصة نيرو فايندر نيرو إيجنت لتحليل طلبات المستخدمين وجلب العقارات المناسبة وإعداد ملخصات المقارنة. رغم سعينا لضمان دقة البيانات، فإن النتائج والتفسيرات والتقييمات الصادرة عن الذكاء الاصطناعي هي لأغراض إرشادية وتثقيفية فقط، ولا تشكل نصيحة مالية أو استثمارية أو قانونية. يتعين على المستخدمين التحقق بشكل مستقل من تفاصيل العقار والأسعار والترخيص العقاري قبل اتخاذ أي قرار استثماري.",
     version: "1.0.0",
     effectiveDate: "2026-07-24",
     lastUpdated: "2026-07-24",
@@ -839,8 +840,8 @@ const DEFAULT_HELP_ARTICLES: HelpArticle[] = [
     category: "VISITORS",
     title: "How to use AI Property Search",
     titleAr: "كيفية استخدام البحث بالذكاء الاصطناعي",
-    content: "Our conversational search is powered by Gemini 3.5. Describe your requirements in natural language (e.g. 'Looking for a furnished 1 bedroom apartment in Pearl Qatar under 10000 QAR with a gym'). The AI will convert your query into filters and fetch matching properties with a clear reasoning.",
-    contentAr: "محرك البحث التفاعلي لدينا مدعوم بالذكاء الاصطناعي جيميناي 3.5. صِف متطلباتك بلغة طبيعية (مثال: 'شقة مفروشة غرفة نوم واحدة في لؤلؤة قطر بسعر أقل من 10000 ريال مع صالة رياضية'). وسيقوم الذكاء الاصطناعي بتحويل طلبك إلى فلاتر وجلب العقارات المناسبة مع تقديم تفسير لكل عقار.",
+    content: "Our conversational search is powered by Nerou Agent. Describe your requirements in natural language (e.g. 'Looking for a furnished 1 bedroom apartment in Pearl Qatar under 10000 QAR with a gym'). The AI will convert your query into filters and fetch matching properties with a clear reasoning.",
+    contentAr: "محرك البحث التفاعلي لدينا مدعوم بنيرو إيجنت. صِف متطلباتك بلغة طبيعية (مثال: 'شقة مفروشة غرفة نوم واحدة في لؤلؤة قطر بسعر أقل من 10000 ريال مع صالة رياضية'). وسيقوم الذكاء الاصطناعي بتحويل طلبك إلى فلاتر وجلب العقارات المناسبة مع تقديم تفسير لكل عقار.",
     isPublished: true,
     viewCount: 154
   },
@@ -890,7 +891,7 @@ const DEFAULT_PRESS_RELEASES: PressRelease[] = [
     title: "Nerou Property Launches Groundbreaking AI-Driven Marketplace in Qatar",
     titleAr: "نيرو العقارية تطلق أول منصة سحابية مدعومة بالذكاء الاصطناعي في قطر",
     date: "2026-07-15",
-    summary: "Introducing a fully multi-tenant enterprise portal integrated with real-time location analytics, side-by-side comparison matrix, and server-side Gemini 3.5 AI.",
+    summary: "Introducing a fully multi-tenant enterprise portal integrated with real-time location analytics, side-by-side comparison matrix, and Nerou Agent AI.",
     summaryAr: "إطلاق منصة عقارية شاملة للشركات والوسطاء مدعومة بمحرك ذكاء اصطناعي تفاعلي وتحليلات جغرافية متطورة.",
     content: "DOHA, QATAR — Nerou Property today announced the official public deployment of its flagship real estate SaaS and marketplace hub. Operating on full-stack architecture, it delivers state-of-the-art tools including verification badges, anti-fraud warning flags, and direct WhatsApp CRM connectors.",
     contentAr: "الدوحة، قطر — أعلنت نيرو العقارية اليوم عن الإطلاق الرسمي لمنصتها السحابية المخصصة لخدمات التسويق والتطوير العقاري في قطر، مجهزة بحلول مبتكرة مثل كشف الاحتيال وشارات التوثيق المعتمدة."
@@ -1071,6 +1072,7 @@ export function ensureStateDefaults(db: DatabaseState): void {
   if (!db.jobListings || db.jobListings.length === 0) db.jobListings = DEFAULT_JOB_LISTINGS;
   if (!db.pressReleases || db.pressReleases.length === 0) db.pressReleases = DEFAULT_PRESS_RELEASES;
   if (!db.partnershipRequests) db.partnershipRequests = [];
+  renameAssistant(db.legalDocuments, db.helpArticles, db.pressReleases);
   if (!db.reviews) db.reviews = [];
   if (!db.invitations) db.invitations = [];
   if (!db.jobApplications) db.jobApplications = [];

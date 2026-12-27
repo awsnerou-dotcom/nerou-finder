@@ -83,12 +83,14 @@ export function createSmartReader(env: NodeJS.ProcessEnv = process.env) {
     },
     /** Reads a made-up ad, so switching it on says at once whether it works. Returns why not, or null. */
     async problem(): Promise<string | null> {
-      if (!key()) return "GEMINI_API_KEY is not set on the server.";
+      if (!key()) return "نيرو إيجنت غير مهيأ في الخادم بعد. Nerou Agent is not set up on the server yet.";
       try {
         const result = await ask({ text: "Apartment for rent in Lusail, 2 bedrooms, QAR 8000 per month", places: ["Lusail"] });
-        return result?.ads[0]?.price === 8000 ? null : "The model answered, but not as expected.";
+        return result?.ads[0]?.price === 8000 ? null : "نيرو إيجنت ردّ بغير المتوقع. Nerou Agent answered, but not as expected.";
       } catch (err) {
-        return `The model could not be reached: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`;
+        // the provider's own words stay in the server log
+        console.error("Nerou Agent check failed:", err instanceof Error ? err.message : err);
+        return "تعذّر الوصول إلى نيرو إيجنت. Nerou Agent could not be reached.";
       }
     }
   };
