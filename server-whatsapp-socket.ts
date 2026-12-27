@@ -6,13 +6,16 @@ import crypto from "crypto";
 import type { WASocket, WAMessage, AuthenticationCreds, SignalDataTypeMap } from "baileys";
 import { prisma } from "./server-db.js";
 import { handleIncoming, pruneIntake, type BotControl, type IntakeDeps } from "./server-whatsapp.js";
+import { createSmartReader } from "./server-whatsapp-ai.js";
 
 const BOT = "main";
 const LEASE_MS = 60_000;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+const MAX_VOICE_BYTES = 5 * 1024 * 1024;
+const MAX_VOICE_SECONDS = 180;
 
 interface SocketDeps {
-  intake: Omit<IntakeDeps, "autoPublish" | "quietMs">;
+  intake: Omit<IntakeDeps, "autoPublish" | "quietMs" | "smart">;
   /** tells the platform admins that the number needs attention */
   alert(message: string): void;
 }
@@ -23,7 +26,7 @@ const quietLogger = (): any => ({
 });
 
 const botRow = () => prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT }, update: {} });
-const setBot = (data: { enabled?: boolean; autoPublish?: boolean; number?: string | null }) =>
+const setBot = (data: { enabled?: boolean; autoPublish?: boolean; smart?: boolean; number?: string | null }) =>
   prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT, ...data }, update: { ...data, updatedAt: new Date() } });
 
 /** The session store Baileys needs, kept in wa_auth. */
@@ -78,6 +81,7 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
   let prune: NodeJS.Timeout | undefined;
 
   const killed = () => process.env.WHATSAPP_BOT === "off";
+  const reader = createSmartReader();
 
   async function lease(): Promise<boolean> {
     await botRow();
@@ -109,7 +113,8 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
     const doc = content.documentMessage?.mimetype?.startsWith("image/") ? content.documentMessage : null;
     const media = content.imageMessage || doc;
     const text = content.conversation || content.extendedTextMessage?.text || content.imageMessage?.caption || doc?.caption || "";
-    if (!text && !media) return;
+    const voice = content.audioMessage;
+    if (!text && !media && !voice) return;
     const phone = digitsOf(from) || digitsOf(m.key.remoteJidAlt);
     const image = media && Number(media.fileLength || 0) <= MAX_PHOTO_BYTES
       ? async () => {
@@ -118,14 +123,28 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
         } catch (err) { console.error("WhatsApp photo download failed:", err); return null; }
       }
       : undefined;
+    const audio = voice
+      ? async () => {
+        // too long or too big to be an ad read aloud: answered like one that could not be heard
+        if (Number(voice.fileLength || 0) > MAX_VOICE_BYTES || Number(voice.seconds || 0) > MAX_VOICE_SECONDS) return null;
+        try {
+          const data = await baileys.downloadMediaMessage(m, "buffer", {}, { logger: quietLogger(), reuploadRequest: socket.updateMediaMessage });
+          return { data, mime: (voice.mimetype || "audio/ogg").split(";")[0] };
+        } catch (err) { console.error("WhatsApp voice note download failed:", err); return null; }
+      }
+      : undefined;
     await handleIncoming(
-      { id: m.key.id, jid: phone ? `${phone}@s.whatsapp.net` : from, phone, text, image, at: Number(m.messageTimestamp || 0) * 1000 || Date.now() },
+      { id: m.key.id, jid: phone ? `${phone}@s.whatsapp.net` : from, phone, text, image, audio, at: Number(m.messageTimestamp || 0) * 1000 || Date.now() },
       async reply => {
         // a short pause, as a person typing would
         await new Promise(r => setTimeout(r, 1000 + Math.random() * 1500));
         await (sock || socket).sendMessage(from, { text: reply });
       },
-      { ...deps.intake, quietMs: 12_000, autoPublish: async () => (await botRow()).autoPublish }
+      {
+        ...deps.intake, quietMs: 12_000,
+        autoPublish: async () => (await botRow()).autoPublish,
+        smart: async (input, senderId) => ((await botRow()).smart ? reader.read(input, senderId) : null)
+      }
     );
   }
 
@@ -219,7 +238,7 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
     },
     async status() {
       const row = await botRow();
-      return { enabled: row.enabled && !killed(), autoPublish: row.autoPublish, state: killed() ? "off" as const : state, number: row.number, qr, lastError };
+      return { enabled: row.enabled && !killed(), autoPublish: row.autoPublish, smart: row.smart && reader.available(), smartAvailable: reader.available(), state: killed() ? "off" as const : state, number: row.number, qr, lastError };
     },
     async connect() {
       if (killed()) return;
@@ -239,6 +258,11 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
       await release();
       lastError = null;
     },
-    async setAutoPublish(on) { await setBot({ autoPublish: on }); }
+    async setAutoPublish(on) { await setBot({ autoPublish: on }); },
+    async setSmart(on) {
+      const why = on ? await reader.problem() : null;
+      if (!why) await setBot({ smart: on });
+      return why;
+    }
   };
 }

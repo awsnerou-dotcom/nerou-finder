@@ -533,6 +533,8 @@ model WaBot {
   id          String    @id
   enabled     Boolean   @default(false)
   autoPublish Boolean   @default(true)
+  /// voice notes and written descriptions by a language model; off until an admin switches it on
+  smart       Boolean   @default(false)
   number      String?
   lockedBy    String?
   lockedUntil DateTime? @db.Timestamptz(6)

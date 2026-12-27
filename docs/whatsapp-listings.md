@@ -20,6 +20,11 @@ Their registered phone or WhatsApp number (when exactly one account has it), or 
 
 Complete ads are published automatically (admin switch, on by default). The same rules as the site apply: an independent agent without an approved authorization letter keeps drafts.
 
+## Smart understanding (admin switch, off by default)
+With it on, voice notes (up to 3 minutes) become listings, messy or dialect ads are understood, and both descriptions are written in full. The reading is checked before use (`src/lib/smartAd.ts`): a price or size must have been said, rent or sale hinted at, and sentences adding a figure or naming money are dropped. It sends the ad text without phone numbers, e-mails or links, or the voice note, to Google Gemini (`GEMINI_API_KEY`; model `WHATSAPP_AI_MODEL`, default Flash-Lite). On the free allowance Google may use what is sent to improve its products; on a billed key it does not. If the model fails, the plain rules carry on.
+
+Every listing that goes live is followed by a bilingual post the sender can forward; its link counts the visits.
+
 ## Operating
 - `WHATSAPP_BOT=off` in Render's environment switches it off.
 - The session keys are in `wa_auth`; a deploy does not need a new scan. One process holds the connection (lease in `wa_bot`).

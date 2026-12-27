@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageCircle } from "lucide-react";
 
 // The platform's WhatsApp number that receives ads. The admin links it once by scanning a code with that phone (like WhatsApp Web).
-interface Status { enabled: boolean; autoPublish: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null; linked: number; listings: number }
+interface Status { enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null; linked: number; listings: number }
 
 const auth = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}`, "Content-Type": "application/json" });
 
@@ -87,6 +87,17 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
             <span>
               <span className="font-semibold">{t("Publish complete ads automatically", "انشر الإعلان المكتمل تلقائياً")}</span>
               <span className="block text-[12.5px] text-ink-muted">{t("Complete means: deal, kind, price, area, size, bedrooms and a photo. Otherwise the bot asks for what is missing. Off: every ad waits for the sender to reply “publish”.", "المكتمل: البيع أو الإيجار، النوع، السعر، المنطقة، المساحة، الغرف، وصورة. وإلا يسأل البوت عن الناقص. عند الإيقاف ينتظر كل إعلان رد المرسل بكلمة «نشر».")}</span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input type="checkbox" className="mt-1" checked={status.smart} disabled={busy || !status.smartAvailable} onChange={e => void act("settings", { smart: e.target.checked })} />
+            <span>
+              <span className="font-semibold">{t("Smart understanding: voice notes and full descriptions in both languages", "الفهم الذكي: رسائل صوتية ووصف كامل باللغتين")}</span>
+              <span className="block text-[12.5px] text-ink-muted">
+                {t("Sends the ad's text (without phone numbers, e-mails or links) or the voice note to Google Gemini, never photos or names. On Google's free allowance, what is sent may be used to improve Google's products; on a billed key it is not.",
+                  "يرسل نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية إلى Google Gemini، ولا يرسل الصور ولا الأسماء. في الحصة المجانية قد تستعمل Google ما يُرسل لتحسين منتجاتها، وفي المفتاح المدفوع لا تستعمله.")}
+              </span>
+              {!status.smartAvailable && <span className="block text-[12.5px] text-danger">{t("No Gemini key is set on the server (GEMINI_API_KEY).", "لا يوجد مفتاح Gemini في الخادم (GEMINI_API_KEY).")}</span>}
             </span>
           </label>
           <p className="text-[13px] text-ink-muted">{t("Listings received", "العقارات الواردة")}: {status.listings} · {t("numbers linked by code", "أرقام مربوطة برمز")}: {status.linked}</p>

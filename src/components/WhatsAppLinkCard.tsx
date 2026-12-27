@@ -3,7 +3,7 @@ import { Loader2, MessageCircle } from "lucide-react";
 
 // "Send your ad on WhatsApp": what an agent or company sees. Their registered number is recognised on its own; a button opens the
 // platform's chat. Someone writing from another number links it with a one-time code. Nothing shows until a number is connected.
-interface Info { botNumber: string | null; autoPublish: boolean; linkedPhone: string | null; recognisedPhone: string | null }
+interface Info { botNumber: string | null; autoPublish: boolean; voice?: boolean; linkedPhone: string | null; recognisedPhone: string | null }
 
 const auth = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
 
@@ -45,7 +45,7 @@ export default function WhatsAppLinkCard({ isRtl }: { isRtl: boolean }) {
         <div className="flex-1 min-w-[12rem]">
           <h4 className="text-[15px] font-semibold text-ink leading-snug">{t("Just send your ad on WhatsApp", "أرسل إعلانك على واتساب فقط")}</h4>
           <p className="text-[12.5px] text-ink-muted mt-0.5 leading-snug">
-            {t("Send or forward the ad and its photos to", "أرسل الإعلان وصوره، أو أعد توجيهها، إلى")} <bdi dir="ltr" className="font-bold text-ink">+{info.botNumber}</bdi>.{" "}
+            {info.voice ? t("Say the ad in a voice note, or send it with its photos, to", "قل إعلانك في رسالة صوتية، أو أرسله مع صوره، إلى") : t("Send or forward the ad and its photos to", "أرسل الإعلان وصوره، أو أعد توجيهها، إلى")} <bdi dir="ltr" className="font-bold text-ink">+{info.botNumber}</bdi>.{" "}
             {info.autoPublish
               ? t("A complete ad goes live by itself; several ads are fine.", "الإعلان المكتمل ينشر وحده، ويمكنك إرسال عدة إعلانات.")
               : t("It is saved in your account; reply “publish” to put it live.", "يُحفظ في حسابك، وترد بكلمة «نشر» لينزل.")}

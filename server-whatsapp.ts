@@ -11,7 +11,10 @@ import { ListingStatus, PropertyType, TransactionType, VerificationStatus, UserR
 import type { Property, User } from "./src/types.js";
 import { PLACEHOLDER_PIN } from "./src/lib/mapPin.js";
 import { isStockPhoto } from "./src/lib/stockPhotos.js";
+import { listingShareUrl } from "./src/lib/profiles.js";
 import { parseListingText, type ParsedListing, type PlaceRef } from "./src/lib/listingFromText.js";
+import { mergeSmart, type ReadAd, type SmartAd, type SmartReading } from "./src/lib/smartAd.js";
+import type { SmartInput } from "./server-whatsapp-ai.js";
 import {
   LISTING_ROLES, aboutWhich, accountForPhone, addsDetail, adsIn, bareNumber, commandOf, factsSummary, isActiveAccount, isNewAd, langOf,
   linkCodeIn, missingFor, replies, titlesFor, type AskFor, type DraftFacts, type Lang, type Missing, type SummaryItem
@@ -25,6 +28,8 @@ export interface Incoming {
   phone: string;
   text: string;
   image?: () => Promise<Buffer | null>;
+  /** a voice note */
+  audio?: () => Promise<{ data: Buffer; mime: string } | null>;
   /** when it was sent, ms */
   at: number;
 }
@@ -41,6 +46,8 @@ export interface IntakeDeps {
   autoPublish(): Promise<boolean>;
   /** how long the chat must be quiet (no more ads or photos arriving) before the one answer is sent */
   quietMs: number;
+  /** the smart reading of a text or a voice note; absent or null when it is off or fails */
+  smart?(input: SmartInput, senderId: string): Promise<SmartReading | null>;
 }
 
 const ID_PREFIX = "prop-wa-";
@@ -54,8 +61,8 @@ const DRAFT_OPEN_MS = 24 * 3600_000;
 const PHOTO_PLACEHOLDER = "https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=80";
 
 /** One listing of this conversation. `told`: reported as live; `held`: taken down by the sender, so never republished on its own. */
-interface Item { id: string; missing: Missing[]; told?: boolean; held?: boolean }
-interface ThreadState { lang: Lang; items: Item[]; /** an ad still waiting for the price, the deal or the kind of home */ ask?: string }
+interface Item { id: string; missing: Missing[]; told?: boolean; held?: boolean; /** both descriptions were written by the smart reading */ written?: boolean }
+interface ThreadState { lang: Lang; items: Item[]; /** an ad still waiting for the price, the deal or the kind of home */ ask?: string; askSmart?: SmartAd }
 
 const realPhotos = (p: Property) => (p.images || []).filter(u => u && !isStockPhoto(u));
 const own = (db: DatabaseState, userId: string, id: string) => db.properties.find(p => p.id === id && p.agentId === userId);
@@ -87,7 +94,7 @@ const placeOf = (db: DatabaseState, parsed: ParsedListing) => {
 };
 const furnishedFlag = (f: ParsedListing["furnishing"]) => (f === "FULLY_FURNISHED" ? "YES" : f === "SEMI_FURNISHED" ? "PARTLY" : "NO");
 
-function newListing(db: DatabaseState, user: User, parsed: ParsedListing, lang: Lang, photos: string[]): { property: Property; missing: Missing[] } {
+function newListing(db: DatabaseState, user: User, parsed: ReadAd, lang: Lang, photos: string[]): { property: Property; missing: Missing[] } {
   const now = new Date().toISOString();
   const { city, district } = placeOf(db, parsed);
   const price = (parsed.monthlyRent ?? parsed.price)!;
@@ -113,6 +120,7 @@ function newListing(db: DatabaseState, user: User, parsed: ParsedListing, lang: 
   } as unknown as Property;
   const missing = missingFor({ ...factsOf(property, []), bedrooms: parsed.bedrooms }, photos.length);
   writeWords(db, property, missing, lang, parsed.description);
+  if (parsed.words) { property.description = parsed.words.en; property.descriptionAr = parsed.words.ar; }
   property.importIncomplete = missing.length > 0 || undefined;
   return { property, missing };
 }
@@ -121,6 +129,11 @@ function newListing(db: DatabaseState, user: User, parsed: ParsedListing, lang: 
 function addDetails(db: DatabaseState, p: Property, parsed: Partial<ParsedListing>, item: Item, lang: Lang): void {
   const { city, district } = placeOf(db, parsed as ParsedListing);
   const words = (lang === "ar" ? p.descriptionAr : p.description) || "";
+  // a written description stays unless a fact it may mention is being changed (it never mentions the price)
+  const differs = (now: unknown, was: unknown) => now !== undefined && !!was && now !== was;
+  const keep = item.written && !differs(parsed.areaSqm, p.area) && !differs(parsed.bedrooms, p.bedrooms) && !differs(parsed.bathrooms, p.bathrooms)
+    && !differs(parsed.furnishing, p.furnishingStatus) && !differs(district, p.district);
+  const written = { en: p.description, ar: p.descriptionAr };
   if (parsed.price !== undefined) {
     const price = parsed.monthlyRent ?? parsed.price;
     if (price !== p.price) p.priceHistory = [...(p.priceHistory || []), { price, date: new Date().toISOString().split("T")[0] }];
@@ -138,6 +151,15 @@ function addDetails(db: DatabaseState, p: Property, parsed: Partial<ParsedListin
     (m === "area" && p.area > 0) || (m === "place" && !!p.district) || (m === "bedrooms" && parsed.bedrooms !== undefined)
   ));
   writeWords(db, p, item.missing, lang, words);
+  if (keep) { p.description = written.en; p.descriptionAr = written.ar; }
+  else if (item.written) {
+    // it mentioned what has just changed: plain facts in both languages until it is written again
+    const facts = factsOf(p, item.missing);
+    const placeAr = placeArOf(db, p.district, p.city);
+    p.description = factsSummary(facts, placeAr, "en");
+    p.descriptionAr = factsSummary(facts, placeAr, "ar");
+    item.written = false;
+  }
   p.importIncomplete = item.missing.length > 0 || undefined;
   p.updatedDate = new Date().toISOString();
 }
@@ -214,7 +236,7 @@ export async function intakeIdle(): Promise<void> {
 
 const readState = (raw: unknown): ThreadState => {
   const s = (raw || {}) as Partial<ThreadState>;
-  return { lang: s.lang === "en" ? "en" : "ar", items: Array.isArray(s.items) ? s.items : [], ask: typeof s.ask === "string" ? s.ask : undefined };
+  return { lang: s.lang === "en" ? "en" : "ar", items: Array.isArray(s.items) ? s.items : [], ask: typeof s.ask === "string" ? s.ask : undefined, askSmart: s.askSmart };
 };
 const thread = (jid: string) => prisma.waThread.upsert({ where: { jid }, create: { jid }, update: {} });
 const save = (jid: string, state: ThreadState, photos?: string[]) =>
@@ -240,6 +262,13 @@ function summaryOf(db: DatabaseState, userId: string, state: ThreadState, deps: 
   });
 }
 
+/** A post in both languages, ready to forward to a status or a group. The link counts the visits it brings. */
+function sharePost(db: DatabaseState, p: Property, deps: IntakeDeps): string {
+  const facts = factsOf(p, []);
+  return replies.sharePost(facts, placeArOf(db, p.district, p.city), listingShareUrl(deps.site(), p.id, true), listingShareUrl(deps.site(), p.id, false));
+}
+const MAX_POSTS = 5;
+
 /** The one answer after everything just sent: publishes what can go live, then reports each listing. */
 async function answer(userId: string, jid: string, reply: Reply, deps: IntakeDeps): Promise<void> {
   const t = await thread(jid);
@@ -259,9 +288,11 @@ async function answer(userId: string, jid: string, reply: Reply, deps: IntakeDep
     }
   }
   const summary = summaryOf(db, userId, state, deps);
+  const newlyLive = state.items.filter((item, i) => summary[i].live && !item.told).slice(0, MAX_POSTS);
   state.items.forEach((item, i) => { if (summary[i].live) item.told = true; });
   await prisma.waThread.update({ where: { jid }, data: { missing: state as object } });
-  await reply(replies.summary(state.lang, summary, deps.site()));
+  await reply(replies.summary(state.lang, summary, deps.site(), newlyLive.length > 0));
+  for (const item of newlyLive) await reply(sharePost(db, own(db, userId, item.id)!, deps));
 }
 
 async function whoSent(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<User | null> {
@@ -298,7 +329,7 @@ async function whoSent(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<U
 }
 
 /** A photo joins the listing before it while its own are still arriving (or when it has none yet); otherwise it waits for the next ad. */
-async function takePhoto(user: User, jid: string, url: string, caption: string): Promise<void> {
+async function takePhoto(user: User, jid: string, url: string, caption: string, reading: SmartReading | null): Promise<void> {
   const t = await thread(jid);
   const state = readState(t.missing);
   const db = readDb();
@@ -306,7 +337,7 @@ async function takePhoto(user: User, jid: string, url: string, caption: string):
   const p = item ? own(db, user.id, item.id) : undefined;
   const age = Date.now() - t.updatedAt.getTime();
   // an ad written under this very photo starts its own listing: the photo waits for it
-  const startsAnother = !!caption && isNewAd(parseListingText(caption, places(db)));
+  const startsAnother = !!caption && (isNewAd(parseListingText(caption, places(db))) || !!reading?.ads.some(a => a.propertyType && a.price !== undefined));
   const joins = !!p && !startsAnother && !state.ask && pendingOf(t).length === 0 && (age < SAME_AD_MS || (realPhotos(p).length === 0 && age < DRAFT_OPEN_MS));
   if (!joins) {
     // only the photos are recorded: the time of the last listing activity is what decides where the next one goes
@@ -382,13 +413,15 @@ async function command(user: User, jid: string, cmd: NonNullable<ReturnType<type
   await save(jid, state);
   if (ready.length === 1 && drafts.length === 1) {
     const p = own(db, user.id, ready[0].id)!;
-    return reply(replies.published(lang, titleIn(p, lang), `${deps.site()}/properties/${p.id}`));
+    await reply(replies.published(lang, titleIn(p, lang), `${deps.site()}/properties/${p.id}`));
+    return reply(sharePost(db, p, deps));
   }
-  return reply(replies.summary(lang, summaryOf(db, user.id, state, deps), deps.site()));
+  await reply(replies.summary(lang, summaryOf(db, user.id, state, deps), deps.site(), ready.length > 0));
+  for (const item of ready.slice(0, MAX_POSTS)) await reply(sharePost(db, own(db, user.id, item.id)!, deps));
 }
 
 /** Makes a listing for each ad in the message. Photos that were waiting belong to the first of them. */
-async function createFrom(user: User, jid: string, ads: ParsedListing[], lang: Lang, reply: Reply, deps: IntakeDeps): Promise<void> {
+async function createFrom(user: User, jid: string, ads: ReadAd[], lang: Lang, reply: Reply, deps: IntakeDeps): Promise<void> {
   const t = await thread(jid);
   const state = readState(t.missing);
   const db = readDb();
@@ -396,6 +429,7 @@ async function createFrom(user: User, jid: string, ads: ParsedListing[], lang: L
   state.items = Date.now() - t.updatedAt.getTime() > PENDING_MS ? [] : live(db, user.id, state).filter(i => !(i.told && own(db, user.id, i.id)!.listingStatus === ListingStatus.PUBLISHED));
   state.lang = lang;
   delete state.ask;
+  delete state.askSmart;
   const today = new Date().toISOString().split("T")[0];
   let madeToday = db.properties.filter(p => p.agentId === user.id && p.id.startsWith(ID_PREFIX) && p.createdDate.startsWith(today)).length;
   let photos = pendingOf(t);
@@ -406,7 +440,7 @@ async function createFrom(user: User, jid: string, ads: ParsedListing[], lang: L
     photos = [];
     madeToday++;
     db.properties.unshift(made.property);
-    state.items.push({ id: made.property.id, missing: made.missing });
+    state.items.push({ id: made.property.id, missing: made.missing, ...(parsed.words ? { written: true } : {}) });
     deps.logAudit(user.id, user.fullName, user.role, "CREATE_WHATSAPP_LISTING", made.property.id, "Property", { complete: made.missing.length === 0 });
   }
   writeDb(db);
@@ -415,7 +449,7 @@ async function createFrom(user: User, jid: string, ads: ParsedListing[], lang: L
   if (state.items.length) owe(user.id, jid, reply, deps);
 }
 
-async function handleText(user: User, jid: string, text: string, hadImage: boolean, lang: Lang, reply: Reply, deps: IntakeDeps): Promise<void> {
+async function handleText(user: User, jid: string, text: string, hadImage: boolean, lang: Lang, reply: Reply, deps: IntakeDeps, reading: SmartReading | null): Promise<void> {
   const cmd = commandOf(text);
   if (cmd) return command(user, jid, cmd, lang, reply, deps);
 
@@ -424,17 +458,22 @@ async function handleText(user: User, jid: string, text: string, hadImage: boole
   const db = readDb();
   const read = (s: string) => parseListingText(s, places(db));
 
-  const ads = adsIn(text, piece => isNewAd(read(piece))).map(read);
+  const understood = reading?.ads || [];
+  // one property is read from the whole message; several, each from its own words
+  const ads: ReadAd[] = understood.length > 1
+    ? understood.map(a => mergeSmart(read(a.source), a, places(db)))
+    : adsIn(text, piece => isNewAd(read(piece))).map((piece, _i, all) => mergeSmart(read(piece), all.length === 1 ? understood[0] : undefined, places(db)));
   if (ads.every(isNewAd)) return createFrom(user, jid, ads, lang, reply, deps);
 
   const asked = state.ask && Date.now() - t.updatedAt.getTime() < PENDING_MS ? state.ask : undefined;
   const items = live(db, user.id, state);
   const number = bareNumber(text);
   const { which, rest } = aboutWhich(text);
-  const parsed = read(rest);
+  const parsed: ReadAd = mergeSmart(read(rest), understood.length === 1 ? understood[0] : undefined, places(db));
   const needs = (p: ParsedListing): AskFor[] => [...(p.propertyType ? [] : ["type" as const]), ...(p.transaction ? [] : ["transaction" as const]), ...(p.price === undefined ? ["price" as const] : [])];
-  const askFor = async (words: string, fields: AskFor[]) => {
+  const askFor = async (words: string, fields: AskFor[], smart: SmartAd | undefined) => {
     state.ask = words;
+    state.askSmart = smart;
     state.lang = lang;
     await save(jid, state);
     await reply(replies.ask(lang, fields));
@@ -443,9 +482,9 @@ async function handleText(user: User, jid: string, text: string, hadImage: boole
   if (asked) {
     // the answer to what was asked: a word ("للإيجار") or a number (the price)
     const combined = `${asked}\n${number !== undefined && read(asked).price === undefined ? `${langOf(asked) === "ar" ? "السعر" : "price"} ${number}` : text}`;
-    const whole = read(combined);
+    const whole = mergeSmart(read(combined), state.askSmart, places(db));
     if (isNewAd(whole)) return createFrom(user, jid, [whole], state.lang, reply, deps);
-    if (needs(whole).length < needs(read(asked)).length) return askFor(combined, needs(whole));
+    if (needs(whole).length < needs(mergeSmart(read(asked), state.askSmart, places(db))).length) return askFor(combined, needs(whole), state.askSmart);
   }
 
   // a listing of this conversation can still be corrected for a day, live or not (a wrong price must be fixable by sending the right one)
@@ -475,7 +514,7 @@ async function handleText(user: User, jid: string, text: string, hadImage: boole
   const known = 3 - needs(parsed).length;
   const namesAHome = !!parsed.propertyType && (known >= 2 || !!parsed.placeName || parsed.bedrooms !== undefined || parsed.areaSqm !== undefined);
   const another = which === undefined && (namesAHome || known >= 2) && (!open || rest.length > 40 || (open.listingStatus === ListingStatus.PUBLISHED && !!parsed.propertyType));
-  if (another) return askFor(rest, needs(parsed));
+  if (another) return askFor(rest, needs(parsed), understood.length === 1 ? understood[0] : undefined);
 
   if (open && addsDetail(parsed)) return update(parsed);
   if (!hadImage && !open && !asked) return noticeOnce(jid, replies.help(lang), reply);
@@ -487,20 +526,35 @@ async function handle(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<vo
 
   const user = await whoSent(msg, reply, deps);
   if (!user) return;
-  const text = msg.text.trim();
-  const lang = text ? langOf(text) : readState((await thread(msg.jid)).missing).lang;
+  let text = msg.text.trim();
+  let lang = text ? langOf(text) : readState((await thread(msg.jid)).missing).lang;
   if (!LISTING_ROLES.includes(user.role)) return noticeOnce(msg.jid, replies.unknown(lang, deps.site()), reply);
   if (!isActiveAccount(user)) return noticeOnce(msg.jid, replies.pending(lang), reply);
+
+  const smart = async (input: Omit<SmartInput, "places">) => (deps.smart ? deps.smart({ ...input, places: places(readDb()).map(p => p.name) }, user.id) : null);
+  let reading: SmartReading | null = null;
+  if (msg.audio) {
+    const audio = await msg.audio();
+    reading = audio ? await smart({ audio }) : null;
+    if (!reading?.transcript) return reply(replies.noVoice(lang));
+    text = reading.transcript;
+    lang = langOf(text);
+    await reply(replies.heard(lang, text));
+    // a misheard word must not take a listing down
+    if (commandOf(text)?.cmd === "delete") return reply(replies.typeToDelete(lang));
+  } else if (text.length >= 20 && !commandOf(text)) {
+    reading = await smart({ text });
+  }
 
   if (msg.image) {
     const data = await msg.image();
     const url = data ? await deps.savePhoto(data) : null;
     if (url) {
-      await takePhoto(user, msg.jid, url, text);
+      await takePhoto(user, msg.jid, url, text, reading);
       owe(user.id, msg.jid, reply, deps);
     }
   }
-  if (text) await handleText(user, msg.jid, text, !!msg.image, lang, reply, deps);
+  if (text) await handleText(user, msg.jid, text, !!msg.image, lang, reply, deps, reading);
 }
 
 export function handleIncoming(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<void> {
@@ -517,10 +571,12 @@ export async function pruneIntake(): Promise<void> {
 // The screens: an account holder's own link, and the platform admin's connection
 // ---------------------------------------------------------------------------------------------
 export interface BotControl {
-  status(): Promise<{ enabled: boolean; autoPublish: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null }>;
+  status(): Promise<{ enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null }>;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   setAutoPublish(on: boolean): Promise<void>;
+  /** returns why it could not be switched on, or null */
+  setSmart(on: boolean): Promise<string | null>;
 }
 interface RouteDeps {
   auth: express.RequestHandler;
@@ -552,6 +608,7 @@ export function registerWhatsAppRoutes(app: express.Express, deps: RouteDeps): v
     res.json({
       botNumber: s.enabled ? s.number : null,
       autoPublish: s.autoPublish,
+      voice: s.smart,
       linkedPhone: link ? link.phone || "" : null,
       /** the registered number is recognised on its own (not when two accounts share it) */
       recognisedPhone: byPhone !== "none" && byPhone !== "many" && byPhone.id === user.id ? phone : null
@@ -594,9 +651,16 @@ export function registerWhatsAppRoutes(app: express.Express, deps: RouteDeps): v
       if (!adminOnly(req, res)) return;
       if (action === "connect") await deps.bot.connect();
       else if (action === "disconnect") await deps.bot.disconnect();
-      else await deps.bot.setAutoPublish(req.body?.autoPublish === true);
+      else {
+        // only what was sent changes
+        if (typeof req.body?.autoPublish === "boolean") await deps.bot.setAutoPublish(req.body.autoPublish);
+        if (typeof req.body?.smart === "boolean") {
+          const why = await deps.bot.setSmart(req.body.smart);
+          if (why) return res.status(400).json({ error: why });
+        }
+      }
       const a = deps.actor(req);
-      deps.logAudit(a.id, a.name, a.role, `WHATSAPP_${action.toUpperCase()}`, "whatsapp", "Setting", action === "settings" ? { autoPublish: req.body?.autoPublish === true } : {});
+      deps.logAudit(a.id, a.name, a.role, `WHATSAPP_${action.toUpperCase()}`, "whatsapp", "Setting", action === "settings" ? { autoPublish: req.body?.autoPublish, smart: req.body?.smart } : {});
       res.json(await adminStatus());
     }));
   }

@@ -38,6 +38,8 @@ const AMENITIES: Amenity[] = [
   { name: "Pets Allowed", en: "pets allowed", ar: "يسمح بالحيوانات الأليفة", arWords: ["يسمح بالحيوانات", "مسموح بالحيوانات", "مسموح الحيوانات"], enPattern: "\\bpets? (?:are )?(?:allowed|friendly)\\b|\\bpet-friendly\\b" }
 ];
 
+export const AMENITY_NAMES: string[] = AMENITIES.map(a => a.name);
+
 // an Arabic word may carry "and", "with" or "the" in front of it: ومسبح، بالمسبح، النادي الرياضي
 const arPattern = (words: string) => `(?<!\\p{L})(?:و|ب|وب)?${words.split(" ").map(w => `(?:ال)?${w}`).join(" ")}(?!\\p{L})`;
 

@@ -171,7 +171,8 @@ describe("people who send a lot and type little", () => {
     const agent = await account("AGENCY_ADMIN", n);
     const c = chat(n, { autoPublish: async () => true });
     const got = await c.send({ text: AD }, c.photo(), c.photo(), c.photo(VILLA), c.photo());
-    expect(got).toHaveLength(1);
+    expect(got).toHaveLength(3); // one answer for everything, then a post to forward for each
+    expect(got.filter(m => m.includes("?sh=1"))).toHaveLength(2);
     const byPrice = () => listingsOf(agent.id).sort((a, b) => a.price - b.price);
     expect(byPrice().map(p => [p.price, p.images.length, p.listingStatus])).toEqual([[8000, 2, "PUBLISHED"], [3500000, 2, "PUBLISHED"]]);
 
@@ -206,6 +207,59 @@ describe("people who send a lot and type little", () => {
     expect(listingsOf(agent.id)[0]).toMatchObject({ price: 7500, bedrooms: 2, listingStatus: "DRAFT" });
     expect((await c.say("90"))[0]).toContain("منشور");
     expect(listingsOf(agent.id)[0]).toMatchObject({ area: 90, listingStatus: "PUBLISHED" });
+  });
+});
+
+describe("with the smart reading on", () => {
+  const AR = "شقة أنيقة من غرفتي نوم في لوسيل بمساحة 120 متراً، مع مسبح ونادي رياضي.";
+  const EN = "An elegant two bedroom apartment in Lusail of 120 square metres, with a pool and a gym.";
+  const understood = (source: string) => ({
+    source, transaction: "FOR_RENT" as const, propertyType: "APARTMENT", price: 8000, areaSqm: 120, bedrooms: 2, place: "Lusail",
+    amenities: ["Pool", "Gym"], words: { en: EN, ar: AR }
+  });
+
+  it("turns a voice note into a live listing written in both languages, with a post to forward", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const n = phone();
+    const agent = await account("AGENCY_ADMIN", n);
+    const said = "عندي شقه في لوسيل غرفتين للايجار 8000 ريال مساحتها 120";
+    const c = chat(n, { autoPublish: async () => true, smart: async input => (input.audio ? { transcript: said, ads: [understood(said)] } : null) });
+
+    const got = await c.send(c.photo(), { audio: async () => ({ data: Buffer.from("v"), mime: "audio/ogg" }) });
+    expect(got[0]).toContain("سمعت");
+    const [made] = listingsOf(agent.id);
+    expect(made).toMatchObject({ listingStatus: "PUBLISHED", price: 8000, area: 120, bedrooms: 2, amenities: ["Pool", "Gym"], description: EN, descriptionAr: AR });
+    const post = got.at(-1)!;
+    expect(post).toContain(`/ar/properties/${made.id}?sh=1`);
+    expect(post).toContain("QAR 8,000 / month");
+    expect(post).toContain("مسبح • نادي رياضي");
+
+    // a new price keeps the written description; a different size cannot, since it is mentioned in it
+    await c.say("السعر 7500");
+    expect(listingsOf(agent.id)[0]).toMatchObject({ price: 7500, descriptionAr: AR });
+    await c.say("المساحة 150 متر");
+    expect(listingsOf(agent.id)[0].descriptionAr).not.toBe(AR);
+  });
+
+  it("carries what it understood through the question it has to ask", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const n = phone();
+    const agent = await account("AGENCY_ADMIN", n);
+    // the plain rules cannot read "8 آلاف"
+    const c = chat(n, { smart: async input => ({ ads: [{ ...understood(input.text!), transaction: undefined }] }) });
+    expect((await c.say("عندي شقه في لوسيل غرفتين بـ 8 آلاف ومساحتها 120"))[0]).toContain("للإيجار أم للبيع");
+    await c.say("ايجار");
+    expect(listingsOf(agent.id)[0]).toMatchObject({ price: 8000, transactionType: expect.stringContaining("RENT") });
+  });
+
+  it("asks for typing when a voice note cannot be heard, and a heard 'delete' takes nothing down", async (ctx) => {
+    if (!dbReady) return ctx.skip();
+    const n = phone();
+    await account("AGENCY_ADMIN", n);
+    const voice = { audio: async () => ({ data: Buffer.from("v"), mime: "audio/ogg" }) };
+    expect((await chat(n).send(voice))[0]).toContain("اكتب الإعلان");
+    const heard = await chat(n, { smart: async () => ({ transcript: "حذف", ads: [] }) }).send(voice);
+    expect(heard[1]).toContain("كتابةً");
   });
 });
 

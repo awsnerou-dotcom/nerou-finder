@@ -160,7 +160,7 @@ export interface SummaryItem { title: string; price: number; photos: number; liv
 
 export const replies = {
   /** One answer for everything just sent: what is live, what is waiting, and the one thing to do next. */
-  summary(lang: Lang, items: SummaryItem[], site: string): string {
+  summary(lang: Lang, items: SummaryItem[], site: string, postFollows = false): string {
     const i = lang === "ar" ? 0 : 1;
     const many = items.length > 1;
     const lines = items.map((o, n) => {
@@ -177,8 +177,30 @@ export const replies = {
     if (items.some(o => !o.live && !o.missing.length)) hints.push(lang === "ar" ? "أرسل *نشر* لتنزيلها." : "Send *publish* to put them live.");
     if (items.some(o => o.live)) hints.push(lang === "ar" ? `للتراجع أرسل *إلغاء${many ? " 1" : ""}*.` : `To undo, send *cancel${many ? " 1" : ""}*.`);
     if (items.some(o => !o.live)) hints.push(site);
+    if (postFollows) hints.push(lang === "ar" ? "📣 التالي منشور جاهز: أعد توجيهه إلى حالتك أو قروباتك." : "📣 Next is a ready post: forward it to your status or groups.");
     return `${lines.join("\n\n")}\n\n${hints.join("\n")}`;
   },
+  /** Ready to forward as it is, in both languages. Only facts the listing has. */
+  sharePost(f: DraftFacts, placeAr: string, linkAr: string, linkEn: string): string {
+    const rent = f.transaction === "FOR_RENT";
+    const price = f.price.toLocaleString("en-US");
+    const block = (lang: Lang) => {
+      const ar = lang === "ar";
+      const beds = f.bedrooms && !NO_BEDROOMS.includes(f.propertyType) ? `🛏 ${f.bedrooms}` : "";
+      const features = amenityWords(f.amenities || [], lang);
+      return [
+        `🏠 *${titlesFor(f, placeAr)[lang]}*`,
+        [f.area > 0 ? `📐 ${f.area} ${ar ? "م²" : "sqm"}` : "", beds, f.bathrooms ? `🛁 ${f.bathrooms}` : ""].filter(Boolean).join("   "),
+        `💰 ${ar ? `${price} ر.ق${rent ? " شهرياً" : ""}` : `QAR ${price}${rent ? " / month" : ""}`}`,
+        features.length ? `✨ ${features.join(" • ")}` : "",
+        `🔗 ${ar ? linkAr : linkEn}`
+      ].filter(Boolean).join("\n");
+    };
+    return `${block("ar")}\n\n${block("en")}`;
+  },
+  heard: (lang: Lang, words: string) => `🎙️ ${lang === "ar" ? "سمعت" : "I heard"}: ${words.length > 300 ? `${words.slice(0, 300)}…` : words}`,
+  noVoice: (lang: Lang) => (lang === "ar" ? "لم أستطع سماع الرسالة الصوتية. اكتب الإعلان من فضلك." : "I could not listen to the voice note. Please type the ad."),
+  typeToDelete: (lang: Lang) => (lang === "ar" ? "للإلغاء أو الحذف اكتب الكلمة كتابةً." : "To cancel or delete, please type the word."),
   ask: (lang: Lang, fields: AskFor[]) => (lang === "ar" ? `وصلني الإعلان. ${fields.map(f => ASK[f][0]).join(" و")}` : `Got your ad. ${fields.map(f => ASK[f][1]).join(" And ")}`),
   published: (lang: Lang, title: string, link: string) => (lang === "ar" ? `🎉 نُشر الإعلان:\n*${title}*\n${link}` : `🎉 Your listing is live:\n*${title}*\n${link}`),
   unpublished: (lang: Lang, title: string) => (lang === "ar" ? `أوقفت نشر: *${title}*\nصار مسودة في حسابك.` : `Taken off the site: *${title}*\nIt is a draft in your account now.`),
