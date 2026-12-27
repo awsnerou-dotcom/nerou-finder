@@ -176,6 +176,7 @@ export const replies = {
     }
     if (items.some(o => !o.live && !o.missing.length)) hints.push(lang === "ar" ? "أرسل *نشر* لتنزيلها." : "Send *publish* to put them live.");
     if (items.some(o => o.live)) hints.push(lang === "ar" ? `للتراجع أرسل *إلغاء${many ? " 1" : ""}*.` : `To undo, send *cancel${many ? " 1" : ""}*.`);
+    if (items.some(o => o.live)) hints.push(lang === "ar" ? "لإدارة عقاراتك في أي وقت أرسل *عقاراتي*." : "To manage your listings any time, send *my listings*.");
     if (items.some(o => !o.live)) hints.push(site);
     if (postFollows) hints.push(lang === "ar" ? "📣 التالي منشور جاهز: أعد توجيهه إلى حالتك أو قروباتك." : "📣 Next is a ready post: forward it to your status or groups.");
     return `${lines.join("\n\n")}\n\n${hints.join("\n")}`;
@@ -222,7 +223,7 @@ export const replies = {
       : `This number is not linked to a Nerou Finder account. Sign up or sign in, then link it under "Add listing → WhatsApp":\n${site}`,
   help: (lang: Lang) =>
     lang === "ar"
-      ? "أرسل الإعلان كما هو ثم صوره، وينزل في حسابك. مثال:\nشقة للإيجار في لوسيل، 2 غرف، 120 متر، مفروشة، 8000 ريال\n\nعندك أكثر من إعلان؟ أرسلها واحداً تلو الآخر، كل إعلان ثم صوره."
-      : "Send your ad as it is, then its photos, and it goes into your account. Example:\nApartment for rent in Lusail, 2 bedrooms, 120 sqm, furnished, QAR 8000\n\nSeveral ads? Send them one after another, each followed by its photos.",
+      ? "أرسل الإعلان كما هو ثم صوره، وينزل في حسابك. مثال:\nشقة للإيجار في لوسيل، 2 غرف، 120 متر، مفروشة، 8000 ريال\n\nعندك أكثر من إعلان؟ أرسلها واحداً تلو الآخر، كل إعلان ثم صوره.\n\nأرسل *عقاراتي* لترى المشاهدات والطلبات، وتغيّر السعر، أو تعلّم ما تأجر وانباع."
+      : "Send your ad as it is, then its photos, and it goes into your account. Example:\nApartment for rent in Lusail, 2 bedrooms, 120 sqm, furnished, QAR 8000\n\nSeveral ads? Send them one after another, each followed by its photos.\n\nSend *my listings* to see views and inquiries, change a price, or mark what was rented or sold.",
   tooMany: (lang: Lang) => (lang === "ar" ? "وصلت الحد اليومي من الإعلانات عبر واتساب. أكمل من حسابك أو غداً." : "You reached today's limit of listings by WhatsApp. Continue in your account, or tomorrow.")
 };

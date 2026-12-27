@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageCircle } from "lucide-react";
 
 // The platform's WhatsApp number that receives ads. The admin links it once by scanning a code with that phone (like WhatsApp Web).
-interface Status { enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null; linked: number; listings: number }
+interface Status { enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; search: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null; linked: number; listings: number }
 
 const auth = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}`, "Content-Type": "application/json" });
 
@@ -98,6 +98,16 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
                   "يقرأ نيرو إيجنت نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية، ولا تُرسل إليه الصور ولا الأسماء. وفي الحصة المجانية قد يُستعمل ما يُرسل في تحسين خدمات الذكاء الاصطناعي.")}
               </span>
               {!status.smartAvailable && <span className="block text-[12.5px] text-danger">{t("Nerou Agent is not set up on the server yet.", "نيرو إيجنت غير مهيأ في الخادم بعد.")}</span>}
+            </span>
+          </label>
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input type="checkbox" className="mt-1" checked={status.search} disabled={busy} onChange={e => void act("settings", { search: e.target.checked })} />
+            <span>
+              <span className="font-semibold">{t("Answer people looking for a home", "الرد على الباحثين عن عقار")}</span>
+              <span className="block text-[12.5px] text-ink-muted">
+                {t("Anyone who writes “looking for a 2 bedroom apartment in Lusail” gets the newest matching listings with their links. What they ask is not kept.",
+                  "من يكتب «أبحث عن شقة غرفتين في لوسيل» يصله أحدث ما يطابق طلبه مع الروابط. ولا نحفظ ما طلبه.")}
+              </span>
             </span>
           </label>
           <p className="text-[13px] text-ink-muted">{t("Listings received", "العقارات الواردة")}: {status.listings} · {t("numbers linked by code", "أرقام مربوطة برمز")}: {status.linked}</p>

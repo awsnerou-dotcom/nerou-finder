@@ -1,0 +1,1 @@
+ALTER TABLE "wa_bot" DROP COLUMN IF EXISTS "search";

@@ -5,7 +5,8 @@
 import crypto from "crypto";
 import type { WASocket, WAMessage, AuthenticationCreds, SignalDataTypeMap } from "baileys";
 import { prisma } from "./server-db.js";
-import { handleIncoming, pruneIntake, type BotControl, type IntakeDeps } from "./server-whatsapp.js";
+import { forwardLead, handleIncoming, pruneIntake, type BotControl, type IntakeDeps } from "./server-whatsapp.js";
+import type { LeadNote } from "./src/lib/whatsappOffice.js";
 import { createSmartReader } from "./server-whatsapp-ai.js";
 
 const BOT = "main";
@@ -15,7 +16,7 @@ const MAX_VOICE_BYTES = 5 * 1024 * 1024;
 const MAX_VOICE_SECONDS = 180;
 
 interface SocketDeps {
-  intake: Omit<IntakeDeps, "autoPublish" | "quietMs" | "smart">;
+  intake: Omit<IntakeDeps, "autoPublish" | "quietMs" | "smart" | "search">;
   /** tells the platform admins that the number needs attention */
   alert(message: string): void;
 }
@@ -26,7 +27,7 @@ const quietLogger = (): any => ({
 });
 
 const botRow = () => prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT }, update: {} });
-const setBot = (data: { enabled?: boolean; autoPublish?: boolean; smart?: boolean; number?: string | null }) =>
+const setBot = (data: { enabled?: boolean; autoPublish?: boolean; smart?: boolean; search?: boolean; number?: string | null }) =>
   prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT, ...data }, update: { ...data, updatedAt: new Date() } });
 
 /** The session store Baileys needs, kept in wa_auth. */
@@ -69,7 +70,11 @@ async function databaseAuth(baileys: typeof import("baileys")) {
 
 const digitsOf = (jid: string | undefined | null) => (jid && jid.endsWith("@s.whatsapp.net") ? jid.split("@")[0].split(":")[0] : "");
 
-export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Promise<void>; stop(): Promise<void> } {
+/** at most this many inquiries a day are sent on to one advertiser, so a flood on the website does not become a flood on their phone */
+const DAILY_LEADS = 20;
+
+export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Promise<void>; stop(): Promise<void>; forwardLead(userId: string, lead: LeadNote): Promise<void> } {
+  const leadsSent = new Map<string, number[]>();
   const me = crypto.randomUUID();
   let sock: WASocket | null = null;
   let state: "off" | "connecting" | "qr" | "connected" = "off";
@@ -143,7 +148,8 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
       {
         ...deps.intake, quietMs: 12_000,
         autoPublish: async () => (await botRow()).autoPublish,
-        smart: async (input, senderId) => ((await botRow()).smart ? reader.read(input, senderId) : null)
+        smart: async (input, senderId) => ((await botRow()).smart ? reader.read(input, senderId) : null),
+        search: async () => (await botRow()).search
       }
     );
   }
@@ -238,7 +244,7 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
     },
     async status() {
       const row = await botRow();
-      return { enabled: row.enabled && !killed(), autoPublish: row.autoPublish, smart: row.smart && reader.available(), smartAvailable: reader.available(), state: killed() ? "off" as const : state, number: row.number, qr, lastError };
+      return { search: row.search, enabled: row.enabled && !killed(), autoPublish: row.autoPublish, smart: row.smart && reader.available(), smartAvailable: reader.available(), state: killed() ? "off" as const : state, number: row.number, qr, lastError };
     },
     async connect() {
       if (killed()) return;
@@ -259,6 +265,17 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
       lastError = null;
     },
     async setAutoPublish(on) { await setBot({ autoPublish: on }); },
+    async setSearch(on) { await setBot({ search: on }); },
+    /** best effort: the inquiry is already saved and e-mailed, so nothing here may fail the request */
+    async forwardLead(userId, lead) {
+      try {
+        const socket = sock;
+        if (!socket || state !== "connected") return;
+        const recent = (leadsSent.get(userId) || []).filter(at => Date.now() - at < 864e5);
+        if (recent.length >= DAILY_LEADS) return;
+        if (await forwardLead(userId, lead, async (jid, text) => { await socket.sendMessage(jid, { text }); })) leadsSent.set(userId, [...recent, Date.now()]);
+      } catch (err) { console.error("WhatsApp inquiry not sent:", err); }
+    },
     async setSmart(on) {
       const why = on ? await reader.problem() : null;
       if (!why) await setBot({ smart: on });

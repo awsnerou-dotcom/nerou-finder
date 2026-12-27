@@ -45,7 +45,7 @@ export default function WhatsAppLinkCard({ isRtl }: { isRtl: boolean }) {
         <div className="flex-1 min-w-[12rem]">
           <h4 className="text-[15px] font-semibold text-ink leading-snug">{t("Just send your ad on WhatsApp", "أرسل إعلانك على واتساب فقط")}</h4>
           <p className="text-[12.5px] text-ink-muted mt-0.5 leading-snug">
-            {info.voice ? t("Say the ad in a voice note, or send it with its photos, to", "قل إعلانك في رسالة صوتية، أو أرسله مع صوره، إلى") : t("Send or forward the ad and its photos to", "أرسل الإعلان وصوره، أو أعد توجيهها، إلى")} <bdi dir="ltr" className="font-bold text-ink">+{info.botNumber}</bdi>.{" "}
+            {t("Then send “my listings” to see views and inquiries, or “rented 1” to take one down. New inquiries reach you there too. ", "ثم أرسل «عقاراتي» لترى المشاهدات والطلبات، أو «تأجرت 1» لإيقاف عقار. وتصلك الطلبات الجديدة هناك أيضاً. ")}{info.voice ? t("Say the ad in a voice note, or send it with its photos, to", "قل إعلانك في رسالة صوتية، أو أرسله مع صوره، إلى") : t("Send or forward the ad and its photos to", "أرسل الإعلان وصوره، أو أعد توجيهها، إلى")} <bdi dir="ltr" className="font-bold text-ink">+{info.botNumber}</bdi>.{" "}
             {info.autoPublish
               ? t("A complete ad goes live by itself; several ads are fine.", "الإعلان المكتمل ينشر وحده، ويمكنك إرسال عدة إعلانات.")
               : t("It is saved in your account; reply “publish” to put it live.", "يُحفظ في حسابك، وترد بكلمة «نشر» لينزل.")}

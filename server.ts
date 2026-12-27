@@ -165,7 +165,7 @@ import { ISSUE_TEXT } from "./src/lib/dataGuard.js";
 import { fetchSearchRows, parseServiceAccount, summarise } from "./src/lib/searchConsole.js";
 import type { SearchSummary } from "./src/lib/searchConsole.js";
 import { cacheControlFor } from "./src/lib/staticHeaders.js";
-import { addAlert, cleanCriteria, cleanPushSubscription, confirmAlert, removeAlert, sweepStore, validEmail, wantedConfirmEmail, wantedMatchEmail, wantedPushPayload } from "./src/lib/wantedAlerts.js";
+import { addAlert, cleanCriteria, cleanPushSubscription, confirmAlert, matchesWanted, removeAlert, sweepStore, validEmail, wantedConfirmEmail, wantedMatchEmail, wantedPushPayload } from "./src/lib/wantedAlerts.js";
 import type { PushSub } from "./src/lib/wantedAlerts.js";
 import type { WantedStore } from "./src/lib/wantedAlerts.js";
 import { analyseDemand } from "./src/lib/queryGaps.js";
@@ -3749,6 +3749,14 @@ app.post("/api/leads", publicWriteRateLimiter, (req, res) => {
       link: newLead.id
     });
     writeDb(db);
+    // and on their WhatsApp, if they use the number: not awaited, the inquiry is already saved
+    void whatsappBot.forwardLead(agentObj.id, {
+      title: (preferredLanguage === "ar" && propObj?.titleAr) || propTitle,
+      name: String(visitorName || ""),
+      phone: String(visitorWhatsapp || visitorPhone || ""),
+      message: String(message || ""),
+      viewing: viewingRequested ? `${req.body.preferredDate} ${req.body.preferredTimeSlot}` : undefined
+    });
   }
 
   res.json({ success: true, lead: newLead });
@@ -11445,7 +11453,8 @@ export const whatsappIntake = {
   savePhoto: saveWhatsAppPhoto,
   publishBlock: importPublishBlock,
   logAudit,
-  site: () => (process.env.APP_URL || "https://neroufinder.com").replace(/\/+$/, "")
+  site: () => (process.env.APP_URL || "https://neroufinder.com").replace(/\/+$/, ""),
+  waiting: (p: Property) => wantedStore().alerts.filter(a => a.confirmedAt && !a.notifiedAt && matchesWanted(p, a.criteria)).length
 };
 const whatsappBot = createWhatsAppBot({
   intake: whatsappIntake,

@@ -25,6 +25,14 @@ With it on, voice notes (up to 3 minutes) become listings, messy or dialect ads 
 
 Every listing that goes live is followed by a bilingual post the sender can forward; its link counts the visits.
 
+## Running listings from the chat
+`عقاراتي` / my listings shows what is live, with views and inquiries. Then, by its number in that list: `تأجرت 1` / `انباعت 1` (rented or sold, by the listing's deal), `سعر 1 7500`, `متاح 1` or `متاح الكل` (confirms availability, and undoes a wrong "rented" within a week). Without a list, or a number out of it, the list is shown and nothing changes.
+
+A new inquiry from the website is also sent to the advertiser's chat (only to someone who has written to the number; at most 20 a day; links and other contact details in the visitor's text are removed). When a listing goes live, the advertiser is told how many visitors have an alert waiting for one like it.
+
+## People looking for a home (admin switch, off by default)
+A message that starts like a search ("أبحث عن...", "looking for...") is answered with the newest three matching listings, for anyone, account or not. Nothing about them is stored; 20 searches a day each. With smart understanding on, a voice note works too.
+
 ## Operating
 - `WHATSAPP_BOT=off` in Render's environment switches it off.
 - The session keys are in `wa_auth`; a deploy does not need a new scan. One process holds the connection (lease in `wa_bot`).

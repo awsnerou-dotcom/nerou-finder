@@ -12,6 +12,7 @@ import type { Property, User } from "./src/types.js";
 import { PLACEHOLDER_PIN } from "./src/lib/mapPin.js";
 import { isStockPhoto } from "./src/lib/stockPhotos.js";
 import { listingShareUrl } from "./src/lib/profiles.js";
+import { normalizePhoneDigits } from "./src/lib/phone.js";
 import { parseListingText, type ParsedListing, type PlaceRef } from "./src/lib/listingFromText.js";
 import { mergeSmart, type ReadAd, type SmartAd, type SmartReading } from "./src/lib/smartAd.js";
 import type { SmartInput } from "./server-whatsapp-ai.js";
@@ -19,6 +20,7 @@ import {
   LISTING_ROLES, aboutWhich, accountForPhone, addsDetail, adsIn, bareNumber, commandOf, factsSummary, isActiveAccount, isNewAd, langOf,
   linkCodeIn, missingFor, replies, titlesFor, type AskFor, type DraftFacts, type Lang, type Missing, type SummaryItem
 } from "./src/lib/whatsappListing.js";
+import { findHomes, isSearch, office, officeCommand, officeListings, wantedFrom, type LeadNote, type OfficeCommand } from "./src/lib/whatsappOffice.js";
 
 export interface Incoming {
   id: string;
@@ -48,6 +50,10 @@ export interface IntakeDeps {
   quietMs: number;
   /** the smart reading of a text or a voice note; absent or null when it is off or fails */
   smart?(input: SmartInput, senderId: string): Promise<SmartReading | null>;
+  /** whether people looking for a home are answered with listings */
+  search?(): Promise<boolean>;
+  /** how many visitors asked to be told about a home like this one */
+  waiting?(p: Property): number;
 }
 
 const ID_PREFIX = "prop-wa-";
@@ -62,7 +68,7 @@ const PHOTO_PLACEHOLDER = "https://images.unsplash.com/photo-1560518883-ce09059e
 
 /** One listing of this conversation. `told`: reported as live; `held`: taken down by the sender, so never republished on its own. */
 interface Item { id: string; missing: Missing[]; told?: boolean; held?: boolean; /** both descriptions were written by the smart reading */ written?: boolean }
-interface ThreadState { lang: Lang; items: Item[]; /** an ad still waiting for the price, the deal or the kind of home */ ask?: string; askSmart?: SmartAd }
+interface ThreadState { lang: Lang; items: Item[]; /** an ad still waiting for the price, the deal or the kind of home */ ask?: string; askSmart?: SmartAd; /** the ids last shown by "my listings", which its numbers refer to */ listed?: string[] }
 
 const realPhotos = (p: Property) => (p.images || []).filter(u => u && !isStockPhoto(u));
 const own = (db: DatabaseState, userId: string, id: string) => db.properties.find(p => p.id === id && p.agentId === userId);
@@ -236,7 +242,7 @@ export async function intakeIdle(): Promise<void> {
 
 const readState = (raw: unknown): ThreadState => {
   const s = (raw || {}) as Partial<ThreadState>;
-  return { lang: s.lang === "en" ? "en" : "ar", items: Array.isArray(s.items) ? s.items : [], ask: typeof s.ask === "string" ? s.ask : undefined, askSmart: s.askSmart };
+  return { lang: s.lang === "en" ? "en" : "ar", items: Array.isArray(s.items) ? s.items : [], ask: typeof s.ask === "string" ? s.ask : undefined, askSmart: s.askSmart, listed: Array.isArray(s.listed) ? s.listed : undefined };
 };
 const thread = (jid: string) => prisma.waThread.upsert({ where: { jid }, create: { jid }, update: {} });
 const save = (jid: string, state: ThreadState, photos?: string[]) =>
@@ -291,7 +297,8 @@ async function answer(userId: string, jid: string, reply: Reply, deps: IntakeDep
   const newlyLive = state.items.filter((item, i) => summary[i].live && !item.told).slice(0, MAX_POSTS);
   state.items.forEach((item, i) => { if (summary[i].live) item.told = true; });
   await prisma.waThread.update({ where: { jid }, data: { missing: state as object } });
-  await reply(replies.summary(state.lang, summary, deps.site(), newlyLive.length > 0));
+  const wanting = newlyLive.reduce((n, item) => n + (deps.waiting?.(own(db, userId, item.id)!) || 0), 0);
+  await reply(`${replies.summary(state.lang, summary, deps.site(), newlyLive.length > 0)}${wanting ? `\n${office.waiting(state.lang, wanting)}` : ""}`);
   for (const item of newlyLive) await reply(sharePost(db, own(db, userId, item.id)!, deps));
 }
 
@@ -520,18 +527,133 @@ async function handleText(user: User, jid: string, text: string, hadImage: boole
   if (!hadImage && !open && !asked) return noticeOnce(jid, replies.help(lang), reply);
 }
 
+// ---------------------------------------------------------------------------------------------
+// The office: running the listings from the chat
+// ---------------------------------------------------------------------------------------------
+const MAX_LISTED = 15;
+
+async function runOffice(user: User, jid: string, cmd: OfficeCommand, lang: Lang, reply: Reply, deps: IntakeDeps): Promise<void> {
+  const t = await thread(jid);
+  const state = readState(t.missing);
+  state.lang = lang;
+  const db = readDb();
+  const all = officeListings(db.properties, user.id);
+  // only the list is written: it must not count as listing activity, which decides where the next photo goes
+  const remember = () => prisma.waThread.update({ where: { jid }, data: { missing: state as object } });
+  const show = async () => {
+    const rows = all.slice(0, MAX_LISTED);
+    state.listed = rows.map(p => p.id);
+    await remember();
+    await reply(office.list(lang, rows.map(p => ({
+      title: titleIn(p, lang), price: p.price, live: p.listingStatus === ListingStatus.PUBLISHED, views: p.views || 0, inquiries: db.leads.filter(l => l.propertyId === p.id).length
+    })), all.length - rows.length));
+  };
+  if (cmd.cmd === "list") return show();
+
+  // a number means a place in the list they were shown; without a list, or out of it, they see it first
+  const listed = state.listed || [];
+  let which = cmd.which;
+  if (which === undefined && listed.length === 1) which = 1;
+  const chosen = which === "all" ? all.filter(p => p.listingStatus === ListingStatus.PUBLISHED)
+    : which !== undefined ? all.filter(p => p.id === listed[which - 1]) : [];
+  if (chosen.length === 0) return show();
+  const p = chosen[0];
+  const now = new Date().toISOString();
+  const audit = (action: string, target: Property, data: unknown = {}) => deps.logAudit(user.id, user.fullName, user.role, action, target.id, "Property", data);
+
+  if (cmd.cmd === "closed") {
+    if (p.listingStatus !== ListingStatus.PUBLISHED) return show();
+    const rent = p.transactionType === TransactionType.FOR_RENT || p.transactionType === TransactionType.COMMERCIAL_LEASE;
+    p.listingStatus = rent ? ListingStatus.RENTED : ListingStatus.SOLD;
+    p.statusChangedDate = p.updatedDate = now;
+    writeDb(db);
+    audit("CLOSE_WHATSAPP_LISTING", p, { status: p.listingStatus });
+    return reply(office.closed(lang, titleIn(p, lang), rent, which as number));
+  }
+  if (cmd.cmd === "price") {
+    if (cmd.price !== p.price) p.priceHistory = [...(p.priceHistory || []), { price: cmd.price, date: now.split("T")[0] }];
+    p.price = cmd.price;
+    p.updatedDate = now;
+    writeDb(db);
+    audit("PRICE_WHATSAPP_LISTING", p, { price: p.price });
+    return reply(office.priced(lang, titleIn(p, lang), p.price));
+  }
+  // available: confirms what is live, and puts back what was closed by mistake (only if this account may publish)
+  if (chosen.some(x => x.listingStatus !== ListingStatus.PUBLISHED) && deps.publishBlock(db, user)) return reply(replies.blocked(lang));
+  for (const x of chosen) {
+    if (x.listingStatus !== ListingStatus.PUBLISHED) { x.listingStatus = ListingStatus.PUBLISHED; x.statusChangedDate = now; }
+    x.lastConfirmedAvailableDate = x.updatedDate = now;
+    audit("CONFIRM_WHATSAPP_LISTING", x);
+  }
+  writeDb(db);
+  return reply(office.available(lang, chosen.length));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Someone looking for a home
+// ---------------------------------------------------------------------------------------------
+const DAILY_SEARCHES = 20;
+const searches = new Map<string, number[]>();
+
+/** Answers with the newest homes that match. Nothing about the person or what they asked is kept. */
+async function seek(msg: Incoming, text: string, ad: SmartAd | undefined, reply: Reply, deps: IntakeDeps): Promise<void> {
+  const recent = (searches.get(msg.jid) || []).filter(at => Date.now() - at < 864e5);
+  if (recent.length >= DAILY_SEARCHES) return;
+  searches.set(msg.jid, [...recent, Date.now()]);
+  const lang = langOf(text);
+  const db = readDb();
+  const parsed = mergeSmart(parseListingText(text, places(db)), ad, places(db));
+  const wanted = wantedFrom(parsed);
+  if (!wanted) return reply(office.askSearch(lang));
+  const city = parsed.placeType === "MUNICIPALITY" ? parsed.placeName : undefined;
+  const found = findHomes(db.properties, wanted, city);
+  await reply(office.homes(lang, found.slice(0, 3).map(p => ({
+    title: titleIn(p, lang), price: p.price, area: p.area,
+    rent: p.transactionType === TransactionType.FOR_RENT, link: listingShareUrl(deps.site(), p.id, lang === "ar")
+  })), found.length, deps.site()));
+}
+
+/** A buyer's inquiry, sent on to the advertiser's WhatsApp: only to a chat they themselves opened. Returns whether it was sent. */
+export async function forwardLead(userId: string, lead: LeadNote, send: (jid: string, text: string) => Promise<void>): Promise<boolean> {
+  const user = readDb().users.find(u => u.id === userId);
+  if (!user || !LISTING_ROLES.includes(user.role) || !isActiveAccount(user) || lead.phone.replace(/\D/g, "").length < 8) return false;
+  const link = await prisma.waLink.findUnique({ where: { userId } });
+  const jids = link ? [link.jid] : [user.whatsapp, user.phone].map(n => normalizePhoneDigits(n || "")).filter(Boolean).map(n => `${n}@s.whatsapp.net`);
+  const open = jids.length ? await prisma.waThread.findFirst({ where: { jid: { in: jids } } }) : null;
+  if (!open) return false;
+  await send(open.jid, office.lead(readState(open.missing).lang, lead));
+  return true;
+}
+
 async function handle(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<void> {
   if (Date.now() - msg.at > DRAFT_OPEN_MS) return;
   try { await prisma.waSeen.create({ data: { id: msg.id } }); } catch { return; } // delivered twice
 
+  const smartFor = async (input: Omit<SmartInput, "places">, id: string) => (deps.smart ? deps.smart({ ...input, places: places(readDb()).map(p => p.name) }, id) : null);
+  const searching = !!deps.search && !msg.image && (await deps.search());
+  // someone looking for a home needs no account
+  if (searching && isSearch(msg.text)) return seek(msg, msg.text, undefined, reply, deps);
+
   const user = await whoSent(msg, reply, deps);
-  if (!user) return;
+  if (!user) {
+    if (!searching || !msg.audio) return;
+    const audio = await msg.audio();
+    const heard = audio ? await smartFor({ audio }, msg.jid) : null;
+    if (heard?.transcript && isSearch(heard.transcript)) await seek(msg, heard.transcript, heard.ads[0], reply, deps);
+    return;
+  }
   let text = msg.text.trim();
   let lang = text ? langOf(text) : readState((await thread(msg.jid)).missing).lang;
   if (!LISTING_ROLES.includes(user.role)) return noticeOnce(msg.jid, replies.unknown(lang, deps.site()), reply);
   if (!isActiveAccount(user)) return noticeOnce(msg.jid, replies.pending(lang), reply);
 
-  const smart = async (input: Omit<SmartInput, "places">) => (deps.smart ? deps.smart({ ...input, places: places(readDb()).map(p => p.name) }, user.id) : null);
+  // a record that this account holder has written: only then may an inquiry be sent to them
+  await thread(msg.jid);
+  if (!msg.image && !msg.audio) {
+    const run = officeCommand(text);
+    if (run) return runOffice(user, msg.jid, run, lang, reply, deps);
+  }
+  const smart = (input: Omit<SmartInput, "places">) => smartFor(input, user.id);
   let reading: SmartReading | null = null;
   if (msg.audio) {
     const audio = await msg.audio();
@@ -542,6 +664,10 @@ async function handle(msg: Incoming, reply: Reply, deps: IntakeDeps): Promise<vo
     await reply(replies.heard(lang, text));
     // a misheard word must not take a listing down
     if (commandOf(text)?.cmd === "delete") return reply(replies.typeToDelete(lang));
+    if (searching && isSearch(text)) return seek(msg, text, reading.ads[0], reply, deps);
+    const spoken = officeCommand(text);
+    if (spoken && spoken.cmd !== "list") return reply(replies.typeToDelete(lang));
+    if (spoken) return runOffice(user, msg.jid, spoken, lang, reply, deps);
   } else if (text.length >= 20 && !commandOf(text)) {
     reading = await smart({ text });
   }
@@ -571,12 +697,13 @@ export async function pruneIntake(): Promise<void> {
 // The screens: an account holder's own link, and the platform admin's connection
 // ---------------------------------------------------------------------------------------------
 export interface BotControl {
-  status(): Promise<{ enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null }>;
+  status(): Promise<{ enabled: boolean; autoPublish: boolean; smart: boolean; smartAvailable: boolean; state: "off" | "connecting" | "qr" | "connected"; number: string | null; qr: string | null; lastError: string | null; search: boolean }>;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   setAutoPublish(on: boolean): Promise<void>;
   /** returns why it could not be switched on, or null */
   setSmart(on: boolean): Promise<string | null>;
+  setSearch(on: boolean): Promise<void>;
 }
 interface RouteDeps {
   auth: express.RequestHandler;
@@ -654,13 +781,14 @@ export function registerWhatsAppRoutes(app: express.Express, deps: RouteDeps): v
       else {
         // only what was sent changes
         if (typeof req.body?.autoPublish === "boolean") await deps.bot.setAutoPublish(req.body.autoPublish);
+        if (typeof req.body?.search === "boolean") await deps.bot.setSearch(req.body.search);
         if (typeof req.body?.smart === "boolean") {
           const why = await deps.bot.setSmart(req.body.smart);
           if (why) return res.status(400).json({ error: why });
         }
       }
       const a = deps.actor(req);
-      deps.logAudit(a.id, a.name, a.role, `WHATSAPP_${action.toUpperCase()}`, "whatsapp", "Setting", action === "settings" ? { autoPublish: req.body?.autoPublish, smart: req.body?.smart } : {});
+      deps.logAudit(a.id, a.name, a.role, `WHATSAPP_${action.toUpperCase()}`, "whatsapp", "Setting", action === "settings" ? { autoPublish: req.body?.autoPublish, smart: req.body?.smart, search: req.body?.search } : {});
       res.json(await adminStatus());
     }));
   }
