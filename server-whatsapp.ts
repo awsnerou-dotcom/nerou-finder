@@ -66,7 +66,7 @@ const titleIn = (p: Property, lang: Lang) => (lang === "ar" ? p.titleAr || p.tit
 const factsOf = (p: Property, missing: Missing[]): DraftFacts => ({
   propertyType: p.propertyType, transaction: p.transactionType === TransactionType.FOR_RENT ? "FOR_RENT" : "FOR_SALE", price: p.price,
   area: p.area, bedrooms: missing.includes("bedrooms") ? undefined : p.bedrooms, bathrooms: p.bathrooms || undefined,
-  district: p.district, city: p.city, furnishing: p.furnishingStatus as DraftFacts["furnishing"]
+  district: p.district, city: p.city, furnishing: p.furnishingStatus as DraftFacts["furnishing"], amenities: p.amenities
 });
 
 /** Titles in both languages, the agent's own words in the language they wrote, and a line of the given facts in the other. */
@@ -86,7 +86,6 @@ const placeOf = (db: DatabaseState, parsed: ParsedListing) => {
   return { city, district };
 };
 const furnishedFlag = (f: ParsedListing["furnishing"]) => (f === "FULLY_FURNISHED" ? "YES" : f === "SEMI_FURNISHED" ? "PARTLY" : "NO");
-const hasParking = (text: string) => /parking|موقف|مواقف|باركن|كراج|garage/i.test(text);
 
 function newListing(db: DatabaseState, user: User, parsed: ParsedListing, lang: Lang, photos: string[]): { property: Property; missing: Missing[] } {
   const now = new Date().toISOString();
@@ -104,7 +103,7 @@ function newListing(db: DatabaseState, user: User, parsed: ParsedListing, lang: 
     ...PLACEHOLDER_PIN, exactLocation: false,
     bedrooms: parsed.bedrooms ?? 0, bathrooms: parsed.bathrooms ?? 0,
     furnished: furnishedFlag(parsed.furnishing), furnishingStatus: parsed.furnishing,
-    parking: hasParking(parsed.description), amenities: [],
+    parking: parsed.amenities.includes("Parking"), amenities: parsed.amenities,
     images: photos.length ? photos : [PHOTO_PLACEHOLDER],
     agentId: user.id, orgId: user.orgId || undefined,
     verificationStatus: VerificationStatus.PENDING, listingStatus: ListingStatus.DRAFT, statusChangedDate: now,
@@ -133,7 +132,8 @@ function addDetails(db: DatabaseState, p: Property, parsed: Partial<ParsedListin
   if (parsed.furnishing) { p.furnishingStatus = parsed.furnishing; p.furnished = furnishedFlag(parsed.furnishing) as Property["furnished"]; }
   if (city) p.city = city;
   if (district) p.district = district;
-  if (parsed.description && hasParking(parsed.description)) p.parking = true;
+  if (parsed.amenities?.length) p.amenities = [...new Set([...(p.amenities || []), ...parsed.amenities])];
+  if (parsed.amenities?.includes("Parking")) p.parking = true;
   item.missing = item.missing.filter(m => !(
     (m === "area" && p.area > 0) || (m === "place" && !!p.district) || (m === "bedrooms" && parsed.bedrooms !== undefined)
   ));

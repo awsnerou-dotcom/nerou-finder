@@ -4,9 +4,11 @@
 // in the text stays empty, and the agent checks and completes the rest in the normal form. Phone numbers, e-mails and links are
 // removed from the description, because enquiries come through the platform. Pure functions, unit tested.
 
+import { matchAmenities } from "./amenities.js";
+
 export interface PlaceRef { id: string; name: string; nameAr?: string; type: string; parentId?: string; isActive?: boolean }
 
-export type ParsedField = "transaction" | "propertyType" | "bedrooms" | "bathrooms" | "price" | "area" | "furnishing" | "place";
+export type ParsedField = "transaction" | "propertyType" | "bedrooms" | "bathrooms" | "price" | "area" | "furnishing" | "place" | "amenities";
 
 export interface ParsedListing {
   transaction?: "FOR_RENT" | "FOR_SALE";
@@ -19,6 +21,8 @@ export interface ParsedListing {
   monthlyRent?: number;
   areaSqm?: number;
   furnishing?: "FULLY_FURNISHED" | "SEMI_FURNISHED" | "UNFURNISHED";
+  /** the features the ad says the home has (amenities.ts) */
+  amenities: string[];
   municipalityId?: string;
   placeId?: string;
   /** MUNICIPALITY when only the city is named: then there is no area to pick */
@@ -32,13 +36,18 @@ export interface ParsedListing {
 
 const SQFT_TO_SQM = 0.092903;
 
-/** Arabic-Indic and Persian digits to 0-9, Arabic separators to ascii, so one set of rules reads both. */
-export function normalizeDigits(s: string): string {
+/** The numbers only (digits, thousands and decimal marks): the text keeps its own punctuation. For text that will be shown. */
+function asciiNumbers(s: string): string {
   return s
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[٬،]/g, ",")
+    .replace(/٬/g, ",")
     .replace(/٫/g, ".");
+}
+
+/** Arabic-Indic and Persian digits to 0-9, Arabic separators to ascii, so one set of rules reads both. */
+export function normalizeDigits(s: string): string {
+  return asciiNumbers(s).replace(/،/g, ",");
 }
 
 /** Letters compared loosely: no diacritics, one spelling of alef, ya and ta marbuta, lower case. */
@@ -62,7 +71,7 @@ const URL_RE = /(?:https?:\/\/|www\.)\S+/gi;
 
 /** Several ads in one paste: split on a line of dashes or on two or more blank lines. */
 export function splitAds(text: string): string[] {
-  return normalizeDigits(text)
+  return asciiNumbers(text)
     .split(/\n\s*[-=_*•~]{3,}\s*\n|\n\s*\n\s*\n+/)
     .map(b => b.trim())
     .filter(b => b.length >= 15);
@@ -105,7 +114,7 @@ export function matchBedrooms(f: string, type: string | undefined): number | und
   if (m) return Number(m[1]);
   m = /(?:bedrooms?|beds?|غرف|غرفه)\s*[:=-]?\s*(\d{1,2})\b/.exec(f);
   if (m) return Number(m[1]);
-  if (/غرفتين|غرفتان/.test(f)) return 2;
+  if (/غرفتين|غرفتان|غرفتي نوم/.test(f)) return 2;
   m = new RegExp(`\\b(${Object.keys(EN_NUM).join("|")})[- ]?(?:bed|bedroom|br)s?\\b`).exec(f);
   if (m) return EN_NUM[m[1]];
   m = new RegExp(`(${Object.keys(AR_NUM).join("|")})\\s*(?:غرف|غرفه)`).exec(f);
@@ -225,7 +234,7 @@ export function makeTitle(p: { transaction?: string; propertyType?: string; bedr
 /** Removes phone numbers, e-mails and links; says whether it removed any. */
 export function stripContact(text: string): { text: string; removed: boolean } {
   let removed = false;
-  const out = normalizeDigits(text)
+  const out = asciiNumbers(text)
     .replace(URL_RE, () => { removed = true; return ""; })
     .replace(EMAIL, () => { removed = true; return ""; })
     .replace(PHONE, m => (m.replace(/\D/g, "").length >= 8 ? ((removed = true), "") : m))
@@ -237,7 +246,7 @@ export function stripContact(text: string): { text: string; removed: boolean } {
 }
 
 export function parseListingText(raw: string, places: PlaceRef[] = []): ParsedListing {
-  const original = normalizeDigits(raw || "");
+  const original = asciiNumbers(raw || "");
   // numbers inside phone numbers must not be read as prices, sizes or bedrooms
   const readable = original.replace(EMAIL, " ").replace(URL_RE, " ").replace(PHONE, m => (m.replace(/\D/g, "").length >= 8 ? " " : m));
   const f = foldText(readable);
@@ -257,6 +266,8 @@ export function parseListingText(raw: string, places: PlaceRef[] = []): ParsedLi
   if (areaSqm !== undefined) found.push("area");
   const furnishing = matchFurnishing(f);
   if (furnishing) found.push("furnishing");
+  const amenities = matchAmenities(f);
+  if (amenities.length) found.push("amenities");
   const place = matchPlace(readable, places);
   if (place) found.push("place");
 
@@ -273,6 +284,7 @@ export function parseListingText(raw: string, places: PlaceRef[] = []): ParsedLi
     ...(yearly && price !== undefined ? { monthlyRent: Math.round(price / 12) } : {}),
     areaSqm,
     furnishing,
+    amenities,
     municipalityId: place?.municipalityId,
     placeId: place?.place.id,
     placeType: place?.place.type,

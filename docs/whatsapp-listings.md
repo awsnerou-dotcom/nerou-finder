@@ -15,6 +15,7 @@ Their registered phone or WhatsApp number (when exactly one account has it), or 
 ## What they can send
 - An ad in Arabic or English, then its photos (or photos first). Several ads, in one message or one after another.
 - Needed for a listing to be complete: rent or sale, kind of home, price, area (place), size, bedrooms, one photo. The bot asks only for what is missing; a word or a number answers it. `2: 120 sqm` is about the second ad.
+- What is read into fields: deal, kind, price, size, bedrooms, bathrooms, furnishing, place, and the features named (pool, gym, parking and so on, `src/lib/amenities.ts`; "no pool" and a gym "nearby" add nothing). The sender's text stays as written; the other language gets a summary of those facts and features, not a translation of the whole text.
 - Commands: `نشر` / publish, `إلغاء` / cancel (takes a live one down, a second time deletes it), `أضف` / add (put waiting photos on the previous ad), `مساعدة` / help.
 
 Complete ads are published automatically (admin switch, on by default). The same rules as the site apply: an independent agent without an approved authorization letter keeps drafts.

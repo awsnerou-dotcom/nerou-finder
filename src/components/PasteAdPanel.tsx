@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, Check, ClipboardPaste, Info, Sparkles, X } from 
 import { parseListingText, splitAds } from "../lib/listingFromText.js";
 import type { ParsedField, ParsedListing, PlaceRef } from "../lib/listingFromText.js";
 import { propertyTypeLabel } from "../lib/propertySpecs.js";
+import { amenityLabel } from "../lib/amenities.js";
 
 // The quickest way to add a listing: paste the ad you already wrote (a WhatsApp message, a post from another site, in Arabic or
 // English) and the form is filled with what we can read in it. The agent only adds photos and the pin, checks, and publishes.
@@ -35,7 +36,8 @@ export default function PasteAdPanel({ isRtl, locations, onApply, embedded = fal
     { id: "bedrooms", label: t("Bedrooms", "غرف النوم") },
     { id: "bathrooms", label: t("Bathrooms", "الحمامات") },
     { id: "area", label: t("Size", "المساحة") },
-    { id: "furnishing", label: t("Furnishing", "الفرش") }
+    { id: "furnishing", label: t("Furnishing", "الفرش") },
+    { id: "amenities", label: t("Features", "المزايا") }
   ];
 
   if (!open) {
@@ -124,6 +126,7 @@ export default function PasteAdPanel({ isRtl, locations, onApply, embedded = fal
                   : f.id === "bedrooms" ? (current.bedrooms === 0 ? t("Studio", "استوديو") : String(current.bedrooms))
                   : f.id === "bathrooms" ? String(current.bathrooms)
                   : f.id === "area" ? `${current.areaSqm} ${t("sqm", "م²")}`
+                  : f.id === "amenities" ? current.amenities.map(a => amenityLabel(a, isRtl)).join(t(", ", "، "))
                   : current.furnishing === "FULLY_FURNISHED" ? t("Furnished", "مفروش") : current.furnishing === "SEMI_FURNISHED" ? t("Semi furnished", "مؤثث جزئياً") : t("Unfurnished", "غير مفروش");
                 return (
                   <li key={f.id} className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] ${has ? "border-emerald-200 bg-emerald-50" : "border-border bg-surface-2/50"}`}>

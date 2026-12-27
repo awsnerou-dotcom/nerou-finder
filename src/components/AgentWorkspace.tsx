@@ -1414,6 +1414,8 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
     setSelectedArea(p.placeType && p.placeType !== "MUNICIPALITY" ? p.placeId || "" : "");
     setCustomArea("");
     setListingFurnishingStatus(p.furnishing || "");
+    // only what the ad says: the form's sample features must not end up on a home that was never said to have them
+    setListingAmenities(p.amenities.join(", "));
     setListingImages([]);
     setListingPin(null);
     setIsAddingListing(true);

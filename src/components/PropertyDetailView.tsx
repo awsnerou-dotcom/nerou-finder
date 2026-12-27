@@ -20,6 +20,7 @@ import {
 import { useCurrency } from "../currencyContext.js";
 import { buildSpecRows, propertyTypeLabel, rentPeriodSuffix } from "../lib/propertySpecs.js";
 import { furnishedOf } from "../lib/furnishing.js";
+import { amenityLabel } from "../lib/amenities.js";
 import { AboutCard, SpecsCard, PaymentPlanCard, NearbyList, ListingRecordCard, InvestmentPlanner } from "./PropertyDetailSections.js";
 import PropertyGallery, { GalleryGroup } from "./PropertyGallery.js";
 import { getVideoEmbedUrl } from "../lib/video.js";
@@ -953,7 +954,7 @@ export default function PropertyDetailView({
                     {property.amenities.filter(a => a && a.trim()).map((amenity, idx) => (
                       <li key={idx} className="flex items-center gap-2.5 text-sm text-ink">
                         <CheckCircle size={15} className="text-gold shrink-0" />
-                        <span>{amenity.trim()}</span>
+                        <span>{amenityLabel(amenity, isRtl)}</span>
                       </li>
                     ))}
                   </ul>

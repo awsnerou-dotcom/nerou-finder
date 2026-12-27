@@ -7,6 +7,7 @@ import React, { useState } from "react";
 import { Property, TransactionType } from "../types.js";
 import { rentPeriodSuffix } from "../lib/propertySpecs.js";
 import { furnishedOf } from "../lib/furnishing.js";
+import { amenityLabel } from "../lib/amenities.js";
 import { X, Check, Shield, Star, RefreshCw, Plus, MapPin, Bed, Bath } from "lucide-react";
 
 interface PropertyCompareViewProps {
@@ -286,7 +287,7 @@ export default function PropertyCompareView({
                   {prop && prop.amenities.slice(0, 4).map((am, amIdx) => (
                     <div key={amIdx} className="flex items-center gap-1">
                       <Check size={10} className="text-emerald-500 shrink-0" />
-                      <span className="truncate">{am}</span>
+                      <span className="truncate">{amenityLabel(am, isRtl)}</span>
                     </div>
                   ))}
                 </div>

@@ -2,6 +2,7 @@
 // missing, and what to answer. Reading the ad itself is the same code as "paste your ad" (listingFromText.ts): nothing is guessed, a
 // field that is not written stays empty and is asked for.
 
+import { amenityWords } from "./amenities.js";
 import { foldText, makeTitle } from "./listingFromText.js";
 import type { ParsedListing } from "./listingFromText.js";
 import { normalizePhoneDigits } from "./phone.js";
@@ -82,12 +83,12 @@ export const isNewAd = (p: ParsedListing) => !!(p.transaction && p.propertyType 
 
 /** Something a follow-up message can add to the listing just opened. */
 export const addsDetail = (p: ParsedListing) =>
-  p.price !== undefined || p.areaSqm !== undefined || p.bedrooms !== undefined || p.bathrooms !== undefined || !!p.furnishing || !!p.placeName || !!p.transaction || !!p.propertyType;
+  p.price !== undefined || p.areaSqm !== undefined || p.bedrooms !== undefined || p.bathrooms !== undefined || !!p.furnishing || !!p.placeName || !!p.transaction || !!p.propertyType || p.amenities.length > 0;
 
 const NO_BEDROOMS = ["OFFICE", "RETAIL", "SHOP", "WAREHOUSE", "BUILDING", "LAND", "FARM", "STUDIO"];
 export type Missing = "place" | "area" | "bedrooms" | "photos";
 
-export interface DraftFacts { propertyType: string; transaction: "FOR_RENT" | "FOR_SALE"; price: number; area: number; bedrooms?: number; bathrooms?: number; district: string; city: string; furnishing?: ParsedListing["furnishing"] }
+export interface DraftFacts { propertyType: string; transaction: "FOR_RENT" | "FOR_SALE"; price: number; area: number; bedrooms?: number; bathrooms?: number; district: string; city: string; furnishing?: ParsedListing["furnishing"]; amenities?: string[] }
 
 export function missingFor(f: DraftFacts, photos: number): Missing[] {
   const out: Missing[] = [];
@@ -105,7 +106,8 @@ const TYPE_AR: Record<string, string> = {
 const FURNISHING_TEXT: Record<string, [string, string]> = {
   FULLY_FURNISHED: ["furnished", "مفروش"], SEMI_FURNISHED: ["semi furnished", "نصف مفروش"], UNFURNISHED: ["unfurnished", "غير مفروش"]
 };
-const roomsAr = (n: number) => (n === 1 ? "غرفة نوم" : n === 2 ? "غرفتين نوم" : `${n} غرف نوم`);
+const roomsAr = (n: number) => (n === 1 ? "غرفة نوم" : n === 2 ? "غرفتي نوم" : n <= 10 ? `${n} غرف نوم` : `${n} غرفة نوم`);
+const bathsAr = (n: number) => (n === 1 ? "حمام واحد" : n === 2 ? "حمامان" : n <= 10 ? `${n} حمامات` : `${n} حمام`);
 
 export function titlesFor(f: DraftFacts, placeAr: string): { en: string; ar: string } {
   const en = makeTitle({ transaction: f.transaction, propertyType: f.propertyType, bedrooms: f.bedrooms, placeName: f.district || f.city || undefined }, "Property");
@@ -119,22 +121,25 @@ export function titlesFor(f: DraftFacts, placeAr: string): { en: string; ar: str
 export function factsSummary(f: DraftFacts, placeAr: string, lang: Lang): string {
   const price = f.price.toLocaleString("en-US");
   const per = f.transaction === "FOR_RENT";
+  const features = amenityWords(f.amenities || [], lang);
   if (lang === "ar") {
-    return [
+    const facts = [
       titlesFor(f, placeAr).ar,
       f.area > 0 ? `المساحة ${f.area} متر مربع` : "",
-      f.bathrooms ? `${f.bathrooms} حمام` : "",
+      f.bathrooms ? bathsAr(f.bathrooms) : "",
       f.furnishing ? FURNISHING_TEXT[f.furnishing][1] : "",
       `السعر ${price} ر.ق${per ? " شهرياً" : ""}`
     ].filter(Boolean).join("، ") + ".";
+    return features.length ? `${facts}\nالمزايا: ${features.join("، ")}.` : facts;
   }
-  return [
+  const facts = [
     titlesFor(f, placeAr).en,
     f.area > 0 ? `${f.area} sqm` : "",
     f.bathrooms ? `${f.bathrooms} bathroom${f.bathrooms === 1 ? "" : "s"}` : "",
     f.furnishing ? FURNISHING_TEXT[f.furnishing][0] : "",
     `QAR ${price}${per ? " per month" : ""}`
   ].filter(Boolean).join(", ") + ".";
+  return features.length ? `${facts}\nFeatures: ${features.join(", ")}.` : facts;
 }
 
 const MISSING_TEXT: Record<Missing, [string, string]> = {

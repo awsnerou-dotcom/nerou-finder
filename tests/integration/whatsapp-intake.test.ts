@@ -199,6 +199,9 @@ describe("people who send a lot and type little", () => {
     expect((await c.say("ايجار"))[0]).toContain("السعر");
     const made = await c.say("7500");
     expect(made[0]).toContain("المساحة");
+    // a feature said later lands on the listing
+    await c.say("فيها مسبح وموقف");
+    expect(listingsOf(agent.id)[0]).toMatchObject({ amenities: ["Pool", "Parking"], parking: true });
     expect(listingsOf(agent.id)).toHaveLength(1);
     expect(listingsOf(agent.id)[0]).toMatchObject({ price: 7500, bedrooms: 2, listingStatus: "DRAFT" });
     expect((await c.say("90"))[0]).toContain("منشور");
