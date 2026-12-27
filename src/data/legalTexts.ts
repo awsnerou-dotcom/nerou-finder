@@ -198,7 +198,7 @@ export const TERMS_AR = [
 // ---------------------------------------------------------------------------------------------
 export const PRIVACY_EN = [
   `Privacy Policy of Nerou Finder`,
-  `Last updated: 11 November 2026`,
+  `Last updated: 27 December 2026`,
   ``,
   `1. Who is responsible for your data`,
   `${ENTITY_EN}, ${IDENT_EN}, owns and operates Nerou Finder and is responsible for the personal data described here. We process it in line with Qatar Law No. 13 of 2016 on Personal Data Privacy Protection. Contact: ${COMPANY.email}.`,
@@ -211,7 +211,8 @@ export const PRIVACY_EN = [
   `- When you contact an advertiser: your name, phone, email, WhatsApp number, your message, a preferred viewing date and time, and the listing concerned.`,
   `- When you press Call or WhatsApp on a listing: we record that a click happened on that listing so the advertiser can see interest. The click itself does not give us your number.`,
   `- How you use the Platform: your searches and filters, saved searches and alerts, saved and compared properties, listings you open, reviews you write and support tickets you send.`,
-  `- AI search: the text you type into AI search is sent to an AI service provider so that it can suggest matching properties. Please do not put sensitive personal information in it.`,
+  `- AI search: the text you type into AI search is processed by Nerou AI to suggest matching properties. Please do not put sensitive personal information in it.`,
+  `- Listings by WhatsApp (advertisers): when you send an ad to our WhatsApp number we receive your number, the ad's text, photos and any voice note, to create the listing in your account. Nerou AI may process the text or the voice note to fill in the listing and write its description. We do not keep the voice recording. We keep the listing, the link between your number and your account and, while an ad is still incomplete, its text.`,
   `- If you advertise: identity and licence documents (for example Qatar ID, passport, commercial registration, trade licence, brokerage permit, authorisation letters), business details, your team members, subscription and billing records, your listings and photos.`,
   `- Technical data and cookies: browser and device type, language, pages viewed and approximate times, and cookies according to the choices you make in the cookie consent (see the Cookie Policy).`,
   `We do not knowingly collect sensitive categories of data. Please do not include them in messages.`,
@@ -227,7 +228,7 @@ export const PRIVACY_EN = [
   ``,
   `5. Who receives your data`,
   `- The advertiser you contact receives the details you submit and then deals with you directly. From that point the advertiser is responsible for how it uses your details and must follow the law.`,
-  `- Service providers that help us run the Platform, only as needed and under confidentiality duties: cloud hosting and database, email delivery, analytics (only if you consented), the AI service used for AI search, and maps and media services.`,
+  `- Service providers that help us run the Platform, only as needed and under confidentiality duties: cloud hosting and database, email delivery, analytics (only if you consented), the AI services used for AI search and WhatsApp listings, and maps and media services.`,
   `- Authorities, when the law requires it.`,
   `- A buyer or successor of our business, if the business is ever transferred, under the same protections.`,
   `Public profiles: an advertiser's business profile (name, photo, bio, languages, specialities, business contact details, listings and reviews) is public by design, because advertisers use the Platform to be found.`,
@@ -266,7 +267,7 @@ export const PRIVACY_EN = [
 
 export const PRIVACY_AR = [
   `سياسة الخصوصية لمنصة نيرو فايندر`,
-  `آخر تحديث: 11 نوفمبر 2026`,
+  `آخر تحديث: 27 ديسمبر 2026`,
   ``,
   `1. الجهة المسؤولة عن بياناتك`,
   `${ENTITY_AR}، ${IDENT_AR}، تمتلك منصة نيرو فايندر وتشغّلها وهي المسؤولة عن البيانات الشخصية الموضحة هنا. ونعالجها وفق القانون القطري رقم 13 لسنة 2016 بشأن حماية خصوصية البيانات الشخصية. للتواصل: ${COMPANY.email}.`,
@@ -279,7 +280,8 @@ export const PRIVACY_AR = [
   `- عند تواصلك مع معلن: اسمك وهاتفك وبريدك ورقم واتساب ورسالتك وموعد المعاينة المفضل والإعلان المعني.`,
   `- عند ضغطك على الاتصال أو واتساب في إعلان: نسجّل أن ضغطة حدثت على ذلك الإعلان ليرى المعلن الاهتمام. والضغطة وحدها لا تعطينا رقمك.`,
   `- طريقة استخدامك للمنصة: عمليات البحث والتصفية، وعمليات البحث المحفوظة والتنبيهات، والعقارات المحفوظة والمقارَنة، والإعلانات التي تفتحها، والتقييمات التي تكتبها، وتذاكر الدعم التي ترسلها.`,
-  `- البحث بالذكاء الاصطناعي: النص الذي تكتبه في البحث الذكي يُرسل إلى مزوّد خدمة ذكاء اصطناعي ليقترح عقارات مناسبة. يرجى عدم كتابة معلومات شخصية حساسة فيه.`,
+  `- البحث بالذكاء الاصطناعي: النص الذي تكتبه في البحث الذكي يعالجه ذكاء نيرو الاصطناعي ليقترح عقارات مناسبة. يرجى عدم كتابة معلومات شخصية حساسة فيه.`,
+  `- الإعلان عبر واتساب (للمعلنين): عند إرسالك إعلانًا إلى رقم واتساب الخاص بنا نستلم رقمك ونص الإعلان والصور وأي رسالة صوتية، لإنشاء الإعلان في حسابك. وقد يعالج ذكاء نيرو الاصطناعي النص أو الرسالة الصوتية لتعبئة بيانات الإعلان وكتابة وصفه. ولا نحتفظ بالتسجيل الصوتي. ونحتفظ بالإعلان، وبالربط بين رقمك وحسابك، وبنص الإعلان ما دام غير مكتمل.`,
   `- إن كنت تعلن: مستندات الهوية والترخيص (مثل البطاقة الشخصية وجواز السفر والسجل التجاري والرخصة التجارية وتصريح الوساطة وخطابات التفويض)، وبيانات المنشأة، وأعضاء فريقك، وسجلات الاشتراك والفوترة، وإعلاناتك وصورك.`,
   `- البيانات التقنية وملفات الارتباط: نوع المتصفح والجهاز واللغة والصفحات المعروضة وأوقاتها التقريبية، وملفات الارتباط بحسب اختياراتك في إدارة الموافقة (راجع سياسة ملفات الارتباط).`,
   `لا نجمع عن علم فئات البيانات الحساسة. يرجى عدم إدراجها في الرسائل.`,
@@ -295,7 +297,7 @@ export const PRIVACY_AR = [
   ``,
   `5. من يستلم بياناتك`,
   `- المعلن الذي تتواصل معه يستلم البيانات التي ترسلها ثم يتعامل معك مباشرة. ومنذ تلك اللحظة يكون المعلن مسؤولًا عن طريقة استخدامه لبياناتك وعليه الالتزام بالقانون.`,
-  `- مزوّدو الخدمات الذين يساعدوننا في التشغيل، بالقدر اللازم وبواجب السرية: الاستضافة السحابية وقاعدة البيانات، وإرسال البريد الإلكتروني، والتحليلات (بموافقتك فقط)، وخدمة الذكاء الاصطناعي المستخدمة في البحث الذكي، وخدمات الخرائط والوسائط.`,
+  `- مزوّدو الخدمات الذين يساعدوننا في التشغيل، بالقدر اللازم وبواجب السرية: الاستضافة السحابية وقاعدة البيانات، وإرسال البريد الإلكتروني، والتحليلات (بموافقتك فقط)، وخدمات الذكاء الاصطناعي المستخدمة في البحث الذكي وإعلانات واتساب، وخدمات الخرائط والوسائط.`,
   `- الجهات الرسمية، عندما يوجب القانون ذلك.`,
   `- مشترٍ لأعمالنا أو خلف لها، إن انتقلت الأعمال يومًا، وبنفس الحمايات.`,
   `الملفات العامة: الملف التجاري للمعلن (الاسم والصورة والنبذة واللغات والتخصصات وبيانات التواصل التجارية والإعلانات والتقييمات) عام بطبيعته، لأن المعلنين يستخدمون المنصة ليُعثر عليهم.`,
@@ -335,6 +337,8 @@ export const PRIVACY_AR = [
 // ---------------------------------------------------------------------------------------------
 // The documents, and replacing the older seeded versions
 // ---------------------------------------------------------------------------------------------
+const PRIVACY_DATE = "2026-12-27";
+
 export const NEW_LEGAL_DOCUMENTS: Record<"terms-of-use" | "privacy-policy", Pick<LegalDocument, "content" | "contentAr" | "version" | "effectiveDate" | "lastUpdated" | "author" | "legalReviewStatus">> = {
   "terms-of-use": {
     content: TERMS_EN, contentAr: TERMS_AR, version: "2.0.0",
@@ -343,21 +347,21 @@ export const NEW_LEGAL_DOCUMENTS: Record<"terms-of-use" | "privacy-policy", Pick
     legalReviewStatus: "PENDING"
   },
   "privacy-policy": {
-    content: PRIVACY_EN, contentAr: PRIVACY_AR, version: "2.0.0",
-    effectiveDate: LEGAL_DOC_DATE, lastUpdated: LEGAL_DOC_DATE, author: COMPANY.nameEn,
+    content: PRIVACY_EN, contentAr: PRIVACY_AR, version: "2.1.0",
+    effectiveDate: PRIVACY_DATE, lastUpdated: PRIVACY_DATE, author: COMPANY.nameEn,
     legalReviewStatus: "PENDING"
   }
 };
 
-/** The short versions seeded first. A stored document still carrying exactly these has never been edited by an admin. */
-const OLD_SEEDS: Record<string, { version: string; lastUpdated: string }> = {
-  "terms-of-use": { version: "1.2.0", lastUpdated: "2026-07-20" },
-  "privacy-policy": { version: "1.5.0", lastUpdated: "2026-07-20" }
+/** Versions this code published earlier. A stored document still carrying one of these has never been edited by an admin. */
+const OLD_SEEDS: Record<string, { version: string; lastUpdated: string }[]> = {
+  "terms-of-use": [{ version: "1.2.0", lastUpdated: "2026-07-20" }],
+  "privacy-policy": [{ version: "1.5.0", lastUpdated: "2026-07-20" }, { version: "2.0.0", lastUpdated: "2026-11-11" }]
 };
 
 /**
- * Replaces the old short Terms of Use / Privacy Policy with the full versions - but only where the stored
- * document is still the untouched first seed. A document an admin has edited in the Legal CMS (its version
+ * Replaces earlier published versions of the Terms of Use / Privacy Policy with the current ones - but only where
+ * the stored document is still untouched. A document an admin has edited in the Legal CMS (its version
  * or date changed) is never overwritten. Returns how many were replaced.
  */
 export function upgradeSeededLegalDocuments(docs: LegalDocument[]): number {
@@ -366,7 +370,7 @@ export function upgradeSeededLegalDocuments(docs: LegalDocument[]): number {
     const old = OLD_SEEDS[doc.slug];
     const next = NEW_LEGAL_DOCUMENTS[doc.slug as keyof typeof NEW_LEGAL_DOCUMENTS];
     if (!old || !next) continue;
-    if (doc.version === old.version && doc.lastUpdated === old.lastUpdated) {
+    if (old.some(o => doc.version === o.version && doc.lastUpdated === o.lastUpdated)) {
       Object.assign(doc, next);
       n += 1;
     }

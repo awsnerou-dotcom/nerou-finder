@@ -101,7 +101,7 @@ describe("replacing the old seeded documents", () => {
     const docs = [doc("terms-of-use", "1.2.0", "2026-07-20"), doc("privacy-policy", "1.5.0", "2026-07-20"), doc("cookie-policy", "1.1.0", "2026-07-20")];
     expect(upgradeSeededLegalDocuments(docs)).toBe(2);
     expect(docs[0]).toMatchObject({ id: "legal-terms-of-use", status: "PUBLISHED", version: "2.0.0", content: TERMS_EN, contentAr: TERMS_AR, legalReviewStatus: "PENDING" });
-    expect(docs[1]).toMatchObject({ version: "2.0.0", content: PRIVACY_EN, contentAr: PRIVACY_AR });
+    expect(docs[1]).toMatchObject({ version: "2.1.0", content: PRIVACY_EN, contentAr: PRIVACY_AR });
     expect(docs[2].content).toBe("old");
   });
 
@@ -110,6 +110,14 @@ describe("replacing the old seeded documents", () => {
     expect(upgradeSeededLegalDocuments(edited)).toBe(0);
     expect(edited[0].content).toBe("old");
     expect(edited[1].content).toBe("old");
+  });
+
+  it("brings the untouched previous Privacy Policy up to date, with WhatsApp listings and Nerou AI in it", () => {
+    const docs = [doc("privacy-policy", "2.0.0", "2026-11-11"), doc("terms-of-use", "2.0.0", "2026-11-11")];
+    expect(upgradeSeededLegalDocuments(docs)).toBe(1);
+    expect(docs[0]).toMatchObject({ version: "2.1.0", lastUpdated: "2026-12-27", content: PRIVACY_EN });
+    expect(PRIVACY_EN).toMatch(/Listings by WhatsApp[^\n]+Nerou AI/);
+    expect(PRIVACY_AR).toMatch(/عبر واتساب[^\n]+ذكاء نيرو الاصطناعي/);
   });
 
   it("does nothing the second time", () => {

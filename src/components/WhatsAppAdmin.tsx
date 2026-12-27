@@ -94,8 +94,8 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
             <span>
               <span className="font-semibold">{t("Nerou Agent: voice notes and full descriptions in both languages", "نيرو إيجنت: رسائل صوتية ووصف كامل باللغتين")}</span>
               <span className="block text-[12.5px] text-ink-muted">
-                {t("Nerou Agent reads the ad's text (without phone numbers, e-mails or links) or the voice note, never photos or names. It works through an outside AI service which, on its free allowance, may use what is sent to improve its products.",
-                  "يقرأ نيرو إيجنت نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية، ولا تُرسل إليه الصور ولا الأسماء. يعمل عبر خدمة ذكاء اصطناعي خارجية، وقد تستعمل في حصتها المجانية ما يُرسل لتحسين منتجاتها.")}
+                {t("Nerou Agent reads the ad's text (without phone numbers, e-mails or links) or the voice note, never photos or names. On the free allowance, what is sent may be used to improve AI services.",
+                  "يقرأ نيرو إيجنت نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية، ولا تُرسل إليه الصور ولا الأسماء. وفي الحصة المجانية قد يُستعمل ما يُرسل في تحسين خدمات الذكاء الاصطناعي.")}
               </span>
               {!status.smartAvailable && <span className="block text-[12.5px] text-danger">{t("Nerou Agent is not set up on the server yet.", "نيرو إيجنت غير مهيأ في الخادم بعد.")}</span>}
             </span>
