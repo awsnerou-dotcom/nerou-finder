@@ -380,7 +380,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
   const [listingDescAr, setListingDescAr] = useState<string>("");
   const [listingImages, setListingImages] = useState<string[]>([]);
   const [uploading, setUploading] = useState<boolean>(false);
-  const [listingAmenities, setListingAmenities] = useState<string>("Pool, Gym, Parking");
+  const [listingAmenities, setListingAmenities] = useState<string>("");
   // places near the property, entered by the agent and shown to visitors as given (nothing is guessed from the map)
   const [listingTourUrl, setListingTourUrl] = useState<string>("");
   // the exact spot the agent put on the map (null = none; sent as "pin" so an edit can place or remove it)
@@ -442,7 +442,8 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
       setListingDesc(draft.listingDesc || "");
       setListingDescAr(draft.listingDescAr || "");
       setListingImages(draft.listingImages || []);
-      setListingAmenities(draft.listingAmenities || "Pool, Gym, Parking");
+      // drafts saved while the field was pre-filled still hold that sample, which the agent never typed
+      setListingAmenities(draft.listingAmenities === "Pool, Gym, Parking" ? "" : draft.listingAmenities || "");
       setListingNearby(Array.isArray(draft.listingNearby) ? draft.listingNearby : []);
       setListingVideoUrl(draft.listingVideoUrl || "");
       setIsAddingListing(true);
@@ -1077,7 +1078,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
           // POST /api/properties edit branch.
           descriptionAr: listingDescAr,
           images: listingImages,
-          amenities: listingAmenities.split(",").map(a => a.trim()),
+          amenities: listingAmenities.split(",").map(a => a.trim()).filter(Boolean),
           // the server cleans these again; an empty list on an edit clears the places
           nearbyPlaces: listingNearby
             .filter(p => p.name.trim() && p.value.trim())
@@ -1119,6 +1120,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
         setListingDescAr("");
         setListingImages([]);
         setListingVideoUrl("");
+        setListingAmenities("");
         setSelectedArea("");
         setListingCompletionYear("");
         setListingFurnishingStatus("");
@@ -1388,7 +1390,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
       setListingImages([]);
       setSelectedMunicipality("");
       setSelectedArea("");
-      setListingAmenities("Pool, Gym, Parking");
+      setListingAmenities("");
       setListingVideoUrl("");
       setWizardStep(1);
     }
@@ -1414,7 +1416,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
     setSelectedArea(p.placeType && p.placeType !== "MUNICIPALITY" ? p.placeId || "" : "");
     setCustomArea("");
     setListingFurnishingStatus(p.furnishing || "");
-    // only what the ad says: the form's sample features must not end up on a home that was never said to have them
+    // only what the ad says: a home must not be listed with features nobody said it has
     setListingAmenities(p.amenities.join(", "));
     setListingImages([]);
     setListingPin(null);
@@ -2002,7 +2004,7 @@ export default function AgentWorkspace({ agent, onRefreshAll, isRtl, listingsOnl
               <button
                 type="button"
                 onClick={() => {
-                  if (isAddingListing) { setEditingPropertyId(null); setIsAddingListing(false); } else { startNewListing(); }
+                  if (isAddingListing) { if (editingPropertyId) setListingAmenities(""); setEditingPropertyId(null); setIsAddingListing(false); } else { startNewListing(); }
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-chrome hover:bg-chrome-hover text-white text-sm font-semibold cursor-pointer transition-colors"
               >
