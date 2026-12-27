@@ -520,3 +520,62 @@ model SeoAlert {
   @@index([resolvedAt])
   @@map("seo_alerts")
 }
+
+// Listings sent to the platform's WhatsApp number (server-whatsapp*.ts). The session keys of that number live in wa_auth.
+model WaAuth {
+  key   String @id
+  value String
+
+  @@map("wa_auth")
+}
+
+model WaBot {
+  id          String    @id
+  enabled     Boolean   @default(false)
+  autoPublish Boolean   @default(true)
+  number      String?
+  lockedBy    String?
+  lockedUntil DateTime? @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@map("wa_bot")
+}
+
+model WaLink {
+  userId   String   @id
+  jid      String   @unique
+  phone    String?
+  linkedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("wa_links")
+}
+
+model WaCode {
+  code      String   @id
+  userId    String
+  expiresAt DateTime @db.Timestamptz(6)
+
+  @@index([userId])
+  @@map("wa_codes")
+}
+
+// one conversation: the listing it is about and what has not been attached to one yet
+model WaThread {
+  jid        String    @id
+  propertyId String?
+  missing    Json      @default("[]")
+  photos     Json      @default("[]")
+  updatedAt  DateTime  @default(now()) @db.Timestamptz(6)
+  noticeAt   DateTime? @db.Timestamptz(6)
+
+  @@map("wa_threads")
+}
+
+// message ids already handled, so a message delivered twice is read once
+model WaSeen {
+  id String   @id
+  at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([at])
+  @@map("wa_seen")
+}

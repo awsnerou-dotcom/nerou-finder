@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRightLeft, Check, ClipboardPaste, Download, FileSpreadsheet, Link2, Loader2, PenLine, PlugZap, RefreshCw, Rocket, Unplug, UploadCloud } from "lucide-react";
 import PasteAdPanel from "./PasteAdPanel.js";
+import WhatsAppLinkCard from "./WhatsAppLinkCard.js";
 import type { ParsedListing, PlaceRef } from "../lib/listingFromText.js";
 import { adsToImportRecords } from "../lib/bulkPaste.js";
 import { importTemplateCsv, IMPORT_MAX_BYTES } from "../lib/listingImport.js";
@@ -64,6 +65,9 @@ export default function AddListingsHub({
         <h3 className="font-serif text-xl font-semibold text-ink leading-tight">{t("Add your listings", "أضف عقاراتك")}</h3>
         <p className="text-[13px] text-ink-muted mt-0.5">{t("Choose the way that suits how you already work.", "اختر الطريقة التي تناسب طريقة عملك.")}</p>
       </div>
+
+      {/* The least typing of all: forward the ad to the platform's number. */}
+      <WhatsAppLinkCard isRtl={isRtl} />
 
       {/* The most common reason to be here: the agent already lists on another portal. */}
       <button

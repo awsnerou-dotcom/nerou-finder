@@ -177,6 +177,8 @@ import { loadPageBlocks, pageHidden, pageRetired } from "./server-seo-pipeline.j
 import { parentSpec } from "./src/lib/seoPages.js";
 import { listingFace, realPhoto } from "./src/lib/stockPhotos.js";
 import { registerSeoAdminRoutes } from "./server-seo-admin.js";
+import { registerWhatsAppRoutes } from "./server-whatsapp.js";
+import { createWhatsAppBot } from "./server-whatsapp-socket.js";
 import type { ImportedListing } from "./src/lib/listingImport.js";
 import { buildPriceReports, findReport, parseReportPath, reportLabel, reportPath, reportText, qar, roundedFigure, COUNTRY_SLUG } from "./src/lib/priceReports.js";
 import type { PriceReport } from "./src/lib/priceReports.js";
@@ -10287,6 +10289,8 @@ app.post("/api/user/delete-account", authMiddleware, (req, res) => {
   if (db.users[userIdx].bio) db.users[userIdx].bio = "Personal details permanently deleted per Qatar Law No. 13 of 2016";
   db.users[userIdx].avatarUrl = "";
   db.users[userIdx].verificationStatus = VerificationStatus.REJECTED;
+  // the WhatsApp number that could add listings to this account is forgotten with it
+  void prisma.waLink.deleteMany({ where: { userId } }).catch(() => {});
 
   // 2. Suspend all active listings associated with this user
   let propertiesSuspended = 0;
@@ -11421,6 +11425,34 @@ app.post("/api/admin/seo-engine/flags", async (req, res) => {
 
 registerSeoAdminRoutes(app, { getAuditActor, logAudit });
 
+// -----------------------------------------------------------------------------
+// LISTINGS SENT TO THE PLATFORM'S WHATSAPP NUMBER (server-whatsapp.ts)
+// -----------------------------------------------------------------------------
+/** A photo from WhatsApp, stored exactly as an uploaded one: real-image check, watermark, thumbnail. */
+export async function saveWhatsAppPhoto(data: Buffer): Promise<string | null> {
+  const kind = ([["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"]] as const).find(([mime]) => fileMatchesDeclaredType(data, mime));
+  if (!kind) return null;
+  const filename = `wa-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${kind[1]}`;
+  const uploadedPath = path.join(uploadsDir, filename);
+  const originalPath = path.join(uploadsDir, "original-" + filename);
+  fs.writeFileSync(originalPath, data);
+  await applyWatermark(originalPath, uploadedPath);
+  if (!fs.existsSync(uploadedPath)) fs.copyFileSync(originalPath, uploadedPath);
+  await generateThumbnail(uploadedPath, path.join(uploadsDir, "thumb-" + filename));
+  return `/assets/uploads/${filename}`;
+}
+export const whatsappIntake = {
+  savePhoto: saveWhatsAppPhoto,
+  publishBlock: importPublishBlock,
+  logAudit,
+  site: () => (process.env.APP_URL || "https://neroufinder.com").replace(/\/+$/, "")
+};
+const whatsappBot = createWhatsAppBot({
+  intake: whatsappIntake,
+  alert: message => sendAdminEmail({ subject: "WhatsApp number needs attention", title: "WhatsApp listings", body: `<p>${escapeHtml(message)}</p><p>Admin, System settings, WhatsApp listings.</p>` }, "whatsapp_alert")
+});
+registerWhatsAppRoutes(app, { auth: authMiddleware, actor: getAuditActor, logAudit, bot: whatsappBot });
+
 app.post("/api/admin/seo-engine/jobs/:name/run", async (req, res) => {
   const job = JOBS.find(j => j.name === req.params.name);
   if (!job) return res.status(404).json({ error: "No such job." });
@@ -11929,6 +11961,9 @@ async function startServer() {
   setTimeout(engineSweep, 4 * 60 * 1000);
   setInterval(engineSweep, 10 * 60 * 1000);
 
+  // the WhatsApp number, if an admin has connected one
+  void whatsappBot.start().catch(err => console.error("WhatsApp start-up failed:", err));
+
   // Verification document expiry sweep: flags EXPIRED docs and sends 30/7-day reminder emails.
   checkDocumentExpiryAndReminders();
   setInterval(checkDocumentExpiryAndReminders, 24 * 60 * 60 * 1000);
@@ -12290,6 +12325,7 @@ async function startServer() {
   // already got a 200 response never silently loses its write.
   const shutdown = (signal: string) => {
     console.log(`${signal} received: draining pending writes before shutdown...`);
+    void whatsappBot.stop().catch(() => {});
     server.close(() => {
       flushPendingWrites()
         .catch(() => {})

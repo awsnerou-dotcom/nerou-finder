@@ -86,6 +86,7 @@ import DocumentViewer from "./DocumentViewer.js";
 import ProspectPipeline from "./ProspectPipeline.js";
 import SeoCenter from "./SeoCenter.js";
 import ShowcaseAdmin from "./ShowcaseAdmin.js";
+import WhatsAppAdmin from "./WhatsAppAdmin.js";
 import type { SubscriptionForm } from "./ApplicantCard.js";
 import { buildApplicantCards } from "../lib/applicants.js";
 import ApplicationsDesk from "./ApplicationsDesk.js";
@@ -121,6 +122,7 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
     | "users"
     | "viewing_requests"
     | "partner_feeds"
+    | "whatsapp"
     | "sales_pipeline"
     | "seo"
     | "showcase"
@@ -1696,7 +1698,8 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
       icon: Award,
       tabs: [
         { id: "reviews", label: { en: "Reviews Moderation", ar: "مراجعة التقييمات" } },
-        { id: "health", label: { en: "System Health", ar: "مزودو الخدمات" } }
+        { id: "health", label: { en: "System Health", ar: "مزودو الخدمات" } },
+        { id: "whatsapp", label: { en: "WhatsApp Listings", ar: "عقارات واتساب" } }
       ]
     },
     {
@@ -2743,6 +2746,7 @@ export default function ControlCenter({ onRefreshAll, isRtl, currentUser }: Cont
 
           {activeSubTab === "seo" && <SeoCenter isRtl={isRtl} />}
           {activeSubTab === "showcase" && <ShowcaseAdmin isRtl={isRtl} />}
+          {activeSubTab === "whatsapp" && <WhatsAppAdmin isRtl={isRtl} />}
 
           {/* VIEWING REQUESTS SUB-TAB (FIX 7) */}
           {activeSubTab === "viewing_requests" && (

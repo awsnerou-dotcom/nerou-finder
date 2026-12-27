@@ -1,0 +1,29 @@
+# Listings by WhatsApp
+
+Agents and companies send (or forward) their ads to one number of the platform; the ads become listings in their accounts.
+
+## Turning it on
+1. Use a phone number kept only for this, with WhatsApp installed.
+2. Admin, Trust & Safety, **WhatsApp Listings**: press *Connect a number* and scan the code from that phone (WhatsApp, Settings, Linked devices).
+3. Nothing else: no Meta business account, no key, no fee. Keep the phone online from time to time (WhatsApp unlinks devices after long absence).
+
+**Risk, plainly:** this uses the open-source Baileys library, which connects like WhatsApp Web. It is not an official interface and WhatsApp can block a number used this way. The bot lowers the risk by never writing first and answering once per burst, but does not remove it. If the number is blocked, nothing on the site is affected; listings already made stay.
+
+## How a sender is recognised
+Their registered phone or WhatsApp number (when exactly one account has it), or a one-time code from the card in their account ("Just send your ad on WhatsApp"). Strangers who seem to send an ad get one reply a day; other messages get none. Groups, statuses and channels are ignored.
+
+## What they can send
+- An ad in Arabic or English, then its photos (or photos first). Several ads, in one message or one after another.
+- Needed for a listing to be complete: rent or sale, kind of home, price, area (place), size, bedrooms, one photo. The bot asks only for what is missing; a word or a number answers it. `2: 120 sqm` is about the second ad.
+- Commands: `نشر` / publish, `إلغاء` / cancel (takes a live one down, a second time deletes it), `أضف` / add (put waiting photos on the previous ad), `مساعدة` / help.
+
+Complete ads are published automatically (admin switch, on by default). The same rules as the site apply: an independent agent without an approved authorization letter keeps drafts.
+
+## Operating
+- `WHATSAPP_BOT=off` in Render's environment switches it off.
+- The session keys are in `wa_auth`; a deploy does not need a new scan. One process holds the connection (lease in `wa_bot`).
+- If the phone unlinks the number, the admins get an e-mail.
+- Message text is not stored; only the listing, the link between number and account, and message ids for three days.
+- Rollback: `prisma/rollbacks/20261227090000_add_whatsapp_intake.down.sql`, then delete the row from `_prisma_migrations`.
+
+Code: `server-whatsapp.ts` (conversation), `server-whatsapp-socket.ts` (connection), `src/lib/whatsappListing.ts` (reading and replies). Tests: `tests/unit/whatsappListing.test.ts`, `tests/integration/whatsapp-intake.test.ts`.

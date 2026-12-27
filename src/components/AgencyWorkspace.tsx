@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from "react";
 import { Organization, User, UserRole, AdCampaign, SubscriptionPlan, Lead, Property, Project, LeadStatus, PropertyType, TransactionType } from "../types.js";
 import { ConfirmDialog } from "./ui/ConfirmDialog.js";
+import WhatsAppLinkCard from "./WhatsAppLinkCard.js";
 import { realPhoto } from "../lib/stockPhotos.js";
 import {
   CreditCard,
@@ -1323,6 +1324,8 @@ export default function AgencyWorkspace({ agency, currentUser, onRefreshAll, isR
               </button>
             }
           />
+          {/* inside "add a listing" the same card is already there */}
+          {!addingListings && <WhatsAppLinkCard isRtl={isRtl} />}
           {addingListings && (
             <AgentWorkspace
               listingsOnly
