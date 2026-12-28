@@ -535,8 +535,6 @@ model WaBot {
   autoPublish Boolean   @default(true)
   /// voice notes and written descriptions by a language model; off until an admin switches it on
   smart       Boolean   @default(false)
-  /// people looking for a home are answered with listings; off until an admin switches it on
-  search      Boolean   @default(false)
   number      String?
   lockedBy    String?
   lockedUntil DateTime? @db.Timestamptz(6)

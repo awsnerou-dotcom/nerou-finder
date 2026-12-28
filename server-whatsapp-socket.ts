@@ -16,7 +16,7 @@ const MAX_VOICE_BYTES = 5 * 1024 * 1024;
 const MAX_VOICE_SECONDS = 180;
 
 interface SocketDeps {
-  intake: Omit<IntakeDeps, "autoPublish" | "quietMs" | "smart" | "search">;
+  intake: Omit<IntakeDeps, "autoPublish" | "quietMs" | "smart">;
   /** tells the platform admins that the number needs attention */
   alert(message: string): void;
 }
@@ -27,7 +27,7 @@ const quietLogger = (): any => ({
 });
 
 const botRow = () => prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT }, update: {} });
-const setBot = (data: { enabled?: boolean; autoPublish?: boolean; smart?: boolean; search?: boolean; number?: string | null }) =>
+const setBot = (data: { enabled?: boolean; autoPublish?: boolean; smart?: boolean; number?: string | null }) =>
   prisma.waBot.upsert({ where: { id: BOT }, create: { id: BOT, ...data }, update: { ...data, updatedAt: new Date() } });
 
 /** The session store Baileys needs, kept in wa_auth. */
@@ -148,8 +148,7 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
       {
         ...deps.intake, quietMs: 12_000,
         autoPublish: async () => (await botRow()).autoPublish,
-        smart: async (input, senderId) => ((await botRow()).smart ? reader.read(input, senderId) : null),
-        search: async () => (await botRow()).search
+        smart: async (input, senderId) => ((await botRow()).smart ? reader.read(input, senderId) : null)
       }
     );
   }
@@ -244,7 +243,7 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
     },
     async status() {
       const row = await botRow();
-      return { search: row.search, enabled: row.enabled && !killed(), autoPublish: row.autoPublish, smart: row.smart && reader.available(), smartAvailable: reader.available(), state: killed() ? "off" as const : state, number: row.number, qr, lastError };
+      return { enabled: row.enabled && !killed(), autoPublish: row.autoPublish, smart: row.smart && reader.available(), smartAvailable: reader.available(), state: killed() ? "off" as const : state, number: row.number, qr, lastError };
     },
     async connect() {
       if (killed()) return;
@@ -265,7 +264,6 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
       lastError = null;
     },
     async setAutoPublish(on) { await setBot({ autoPublish: on }); },
-    async setSearch(on) { await setBot({ search: on }); },
     /** best effort: the inquiry is already saved and e-mailed, so nothing here may fail the request */
     async forwardLead(userId, lead) {
       try {

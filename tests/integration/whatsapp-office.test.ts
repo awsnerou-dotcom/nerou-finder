@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { app } from "../../server.js";
 import { initDb, readDb, writeDb } from "../../server-db.js";
 import { forwardLead, handleIncoming, intakeIdle, type Incoming, type IntakeDeps } from "../../server-whatsapp.js";
-import { isSearch, office, officeCommand } from "../../src/lib/whatsappOffice.js";
+import { office, officeCommand } from "../../src/lib/whatsappOffice.js";
 import { uniqueEmail, uniqueIp, signupAndVerify } from "../helpers.js";
 
 let dbReady = false;
@@ -19,11 +19,6 @@ describe("reading what is asked in the chat", () => {
     expect(officeCommand("سعر 2 7500")).toEqual({ cmd: "price", which: 2, price: 7500 });
     expect(officeCommand("price 1 3k")).toEqual({ cmd: "price", which: 1, price: 3000 });
     for (const other of ["السعر 7500", "شقة متاحة للإيجار", "تأجرت الكل", "سعر 2 5"]) expect(officeCommand(other)).toBeNull();
-  });
-
-  it("tells someone looking for a home from someone offering one", () => {
-    for (const yes of ["أبحث عن شقة في لوسيل", "السلام عليكم ابغى فيلا للايجار", "محتاج استوديو", "Looking for a flat in Al Sadd"]) expect(isSearch(yes), yes).toBe(true);
-    for (const no of ["شقة للإيجار في لوسيل", "ابغى أأجر شقتي", "أريد تأجير شقتي", "محتاج مستأجر، عندي شقة", "أريد بيع فيلتي", "I want to rent out my flat", "مطلوب 8000 للإيجار... ابيع"]) expect(isSearch(no), no).toBe(false);
   });
 
   it("passes an inquiry on without carrying links or other numbers", () => {
@@ -109,22 +104,5 @@ describe("the office in the chat", () => {
     expect(sent[0][0]).toBe(c.jid);
     expect(sent[0][1]).toContain("wa.me/97455667788");
     expect(await forwardLead(userId, { ...lead, phone: "Not specified" }, send)).toBe(false);
-  });
-
-  it("answers a stranger looking for a home with matching links, only when switched on", async (ctx) => {
-    if (!dbReady) return ctx.skip();
-    const n = phone();
-    await agency(n);
-    const c = chat(n);
-    await publishOne(c, 4321);
-    const ask = "أبحث عن شقة 3 غرف للإيجار في لوسيل بـ 4400";
-    const seeker = phone();
-    expect(await chat(seeker).say(ask)).toEqual([]);
-    const [found] = await chat(seeker, { search: async () => true }).say(ask);
-    expect(found).toContain("4,321");
-    expect(found).toMatch(/\/ar\/properties\/[^?]+\?sh=1/);
-    expect((await chat(seeker, { search: async () => true }).say("أبحث عن شيء"))[0]).toContain("ماذا تبحث");
-    const voice = chat(phone(), { search: async () => true, smart: async () => ({ transcript: ask, ads: [] }) });
-    expect((await voice.send({ audio: async () => ({ data: Buffer.from("v"), mime: "audio/ogg" }) }))[0]).toContain("4,321");
   });
 });

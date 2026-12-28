@@ -1,10 +1,8 @@
 // The pure part of what happens on WhatsApp after a listing exists: the advertiser running their listings from the chat ("my
-// listings", "rented 2"), a buyer's inquiry reaching them there, and someone looking for a home asking for it in their own words.
+// listings", "rented 2"), and a buyer's inquiry reaching them there.
 
 import { foldText, stripContact } from "./listingFromText.js";
-import type { ParsedListing } from "./listingFromText.js";
-import { matchesWanted, type WantedCriteria } from "./wantedAlerts.js";
-import { ListingStatus, TransactionType, VerificationStatus, type Property } from "../types.js";
+import { ListingStatus, type Property } from "../types.js";
 import type { Lang } from "./whatsappListing.js";
 
 export type OfficeCommand =
@@ -35,32 +33,6 @@ export function officeCommand(text: string): OfficeCommand | null {
   return null;
 }
 
-/** "I am looking for…", as opposed to "I have": someone who wants to let or sell their own home is not searching. */
-export function isSearch(text: string): boolean {
-  const t = foldText(text);
-  if (!/^(?:(?:السلام عليكم|مرحبا|هلا|hi|hello)[ ,،.!]+)?(?:انا )?(?:ابحث|ادور|بدور|دور لي|محتاج|احتاج|مطلوب|ابغي|ابغا|ابي|اريد|looking for|i am looking|i'm looking|i need|i want|searching for|find me|wanted)(?![\p{L}])/u.test(t)) return false;
-  return !/(?<![\p{L}])(?:اجر|ااجر|للتاجير|تاجير|عندي|لدي|ابيع|بيع شقتي|بيع فيلتي|اعرض|اعلن|انزل|نشر|rent out|to let|sell|list my|post)(?![\p{L}])/u.test(t);
-}
-
-/** What was asked for. null when it names neither a kind of home nor a place: "anything" is not a search. */
-export function wantedFrom(p: ParsedListing): WantedCriteria | null {
-  const c: WantedCriteria = {};
-  if (p.transaction) c.transactionType = p.transaction === "FOR_RENT" ? TransactionType.FOR_RENT : TransactionType.FOR_SALE;
-  if (p.propertyType) c.propertyType = p.propertyType;
-  if (p.placeName && p.placeType !== "MUNICIPALITY") c.districts = [p.placeName];
-  if (p.bedrooms !== undefined) c.bedrooms = p.bedrooms;
-  const budget = p.monthlyRent ?? p.price;
-  // a little above the budget is still worth showing
-  if (budget !== undefined) c.maxPrice = Math.round(budget * 1.1);
-  return c.propertyType || p.placeName ? c : null;
-}
-
-export function findHomes(properties: Property[], wanted: WantedCriteria, city?: string): Property[] {
-  return properties
-    .filter(p => p.verificationStatus === VerificationStatus.APPROVED && matchesWanted(p, wanted) && (!city || (p.city || "").toLowerCase() === city.toLowerCase()))
-    .sort((a, b) => (b.createdDate || "").localeCompare(a.createdDate || ""));
-}
-
 /** The advertiser's listings the chat can act on: what is on the site, and what was closed lately (so a mistake can be undone). */
 export function officeListings(properties: Property[], userId: string, now = Date.now()): Property[] {
   const closedLately = (p: Property) => (p.listingStatus === ListingStatus.RENTED || p.listingStatus === ListingStatus.SOLD) && now - Date.parse(p.statusChangedDate || "") < 7 * 864e5;
@@ -69,7 +41,6 @@ export function officeListings(properties: Property[], userId: string, now = Dat
 }
 
 export interface OfficeRow { title: string; price: number; live: boolean; views: number; inquiries: number }
-export interface HomeHit { title: string; price: number; area: number; rent: boolean; link: string }
 export interface LeadNote { title: string; name: string; phone: string; message: string; viewing?: string }
 
 const money = (lang: Lang, n: number) => (lang === "ar" ? `${n.toLocaleString("en-US")} ر.ق` : `QAR ${n.toLocaleString("en-US")}`);
@@ -106,18 +77,5 @@ export const office = {
       lead.message ? `${ar ? "الرسالة" : "Message"}: ${clean(lead.message, 300)}` : "",
       wa.length >= 8 ? `${ar ? "رد الآن" : "Reply now"}: https://wa.me/${wa}` : ""
     ].filter(Boolean).join("\n");
-  },
-  homes(lang: Lang, hits: HomeHit[], total: number, site: string): string {
-    const ar = lang === "ar";
-    if (total === 0) {
-      return ar
-        ? `🔎 لا يوجد ما يطابق طلبك الآن. ابحث هنا واترك تنبيهاً ليصلك عند توفره:\n${site}/ar`
-        : `🔎 Nothing matches right now. Search here and leave an alert to hear when one is listed:\n${site}`;
-    }
-    const lines = hits.map(h => `🏠 *${h.title}*\n${money(lang, h.price)}${h.rent ? (ar ? " شهرياً" : " / month") : ""}${h.area > 0 ? ` · ${h.area} ${ar ? "م²" : "sqm"}` : ""}\n${h.link}`);
-    const head = ar ? `🔎 وجدت ${total}${total > hits.length ? `، هذه أحدث ${hits.length}` : ""}:` : `🔎 Found ${total}${total > hits.length ? `, the newest ${hits.length}` : ""}:`;
-    return `${head}\n\n${lines.join("\n\n")}\n\n${ar ? `المزيد: ${site}/ar` : `More: ${site}`}`;
-  },
-  askSearch: (lang: Lang) =>
-    lang === "ar" ? "🔎 ماذا تبحث؟ اذكر نوع العقار أو المنطقة، مثل:\nأبحث عن شقة غرفتين للإيجار في لوسيل بـ 8000" : "🔎 What are you looking for? Name a kind of home or an area, e.g.\nLooking for a 2 bedroom apartment for rent in Lusail, 8000"
+  }
 };
