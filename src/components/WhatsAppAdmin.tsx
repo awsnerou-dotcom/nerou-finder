@@ -48,11 +48,6 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
         </div>
       </div>
 
-      <p className="text-[12.5px] bg-warning-soft border border-warning/30 rounded-xl px-4 py-3">
-        {t("This links the number like WhatsApp Web, using an open-source library, not an official Meta interface. WhatsApp can block a number used this way, so use a number kept only for this, never your personal one. Nerou Finder Agent only answers people who write first. Connecting also sets the number's WhatsApp name to “Nerou Finder Agent” (a WhatsApp Business name is changed in the app).",
-          "يربط الرقم مثل «واتساب ويب» بمكتبة مفتوحة المصدر، وليس بواجهة رسمية من Meta. قد يحظر واتساب رقماً يُستعمل هكذا، فاستعمل رقماً مخصصاً لهذا فقط، لا رقمك الشخصي. ولا يرد نيرو فايندر إيجنت إلا على من يراسله أولاً. وعند الربط يصبح اسم الرقم في واتساب «Nerou Finder Agent» (أما اسم واتساب للأعمال فيُغيَّر من التطبيق).")}
-      </p>
-
       {error && <p className="text-danger">{error}</p>}
       {!status && !error && <Loader2 className="animate-spin text-gold" size={22} />}
 
