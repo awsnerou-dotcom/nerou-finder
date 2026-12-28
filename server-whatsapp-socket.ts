@@ -10,6 +10,7 @@ import type { LeadNote } from "./src/lib/whatsappOffice.js";
 import { createSmartReader } from "./server-whatsapp-ai.js";
 
 const BOT = "main";
+const AGENT_NAME = "Nerou Finder Agent";
 const LEASE_MS = 60_000;
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const MAX_VOICE_BYTES = 5 * 1024 * 1024;
@@ -197,6 +198,12 @@ export function createWhatsAppBot(deps: SocketDeps): BotControl & { start(): Pro
           if (update.connection === "open") {
             state = "connected"; qr = null; lastError = null; attempts = 0;
             await setBot({ number: socket.user?.id.split("@")[0].split(":")[0] || null });
+            // the name people see on the agent's messages. After a first link, what WhatsApp needs for the change takes a moment to
+            // arrive; a WhatsApp Business name is set in the app, not from here
+            setTimeout(() => {
+              if (sock !== socket || socket.user?.name === AGENT_NAME) return;
+              void socket.updateProfileName(AGENT_NAME).catch(err => console.error("WhatsApp name not set:", err));
+            }, 30_000).unref?.();
           }
           if (update.connection === "close") {
             const code = (update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
