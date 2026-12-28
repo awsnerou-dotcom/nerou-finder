@@ -214,16 +214,16 @@ export const replies = {
     lang === "ar"
       ? `وصلت الصور (${n}). أرسل نص إعلانها${canAdd ? "، أو اكتب *أضف* لإضافتها للإعلان السابق" : ""}.`
       : `Got ${n} photo(s). Send their ad text${canAdd ? ", or write *add* to put them on the previous listing" : ""}.`,
-  linked: (lang: Lang) => (lang === "ar" ? "✅ تم ربط رقمك بحسابك. أرسل إعلانك الآن مع صوره." : "✅ Your number is linked to your account. Send your ad with its photos."),
+  linked: (lang: Lang) => (lang === "ar" ? "✅ تم ربط رقمك بحسابك. أنا *نيرو فايندر إيجنت*، أرسل إعلانك الآن مع صوره." : "✅ Your number is linked to your account. I am *Nerou Finder Agent*: send your ad with its photos."),
   badCode: (lang: Lang) => (lang === "ar" ? "الرمز غير صحيح أو انتهت مدته. أنشئ رمزاً جديداً من حسابك." : "That code is wrong or has expired. Make a new one in your account."),
   pending: (lang: Lang) => (lang === "ar" ? "حسابك ما زال قيد المراجعة. ستستطيع إرسال الإعلانات بعد الموافقة." : "Your account is still under review. You can send ads once it is approved."),
   unknown: (lang: Lang, site: string) =>
     lang === "ar"
-      ? `هذا الرقم غير مرتبط بحساب في Nerou Finder. سجّل أو ادخل حسابك ثم اربط رقمك من "إضافة عقار ← واتساب":\n${site}`
-      : `This number is not linked to a Nerou Finder account. Sign up or sign in, then link it under "Add listing → WhatsApp":\n${site}`,
+      ? `أنا *نيرو فايندر إيجنت*. هذا الرقم غير مرتبط بحساب في Nerou Finder. سجّل أو ادخل حسابك ثم اربط رقمك من "إضافة عقار ← واتساب":\n${site}`
+      : `I am *Nerou Finder Agent*. This number is not linked to a Nerou Finder account. Sign up or sign in, then link it under "Add listing → WhatsApp":\n${site}`,
   help: (lang: Lang) =>
     lang === "ar"
-      ? "أرسل الإعلان كما هو ثم صوره، وينزل في حسابك. مثال:\nشقة للإيجار في لوسيل، 2 غرف، 120 متر، مفروشة، 8000 ريال\n\nعندك أكثر من إعلان؟ أرسلها واحداً تلو الآخر، كل إعلان ثم صوره.\n\nأرسل *عقاراتي* لترى المشاهدات والطلبات، وتغيّر السعر، أو تعلّم ما تأجر وانباع."
-      : "Send your ad as it is, then its photos, and it goes into your account. Example:\nApartment for rent in Lusail, 2 bedrooms, 120 sqm, furnished, QAR 8000\n\nSeveral ads? Send them one after another, each followed by its photos.\n\nSend *my listings* to see views and inquiries, change a price, or mark what was rented or sold.",
+      ? "👋 أنا *نيرو فايندر إيجنت*.\nأرسل الإعلان كما هو ثم صوره، وينزل في حسابك. مثال:\nشقة للإيجار في لوسيل، 2 غرف، 120 متر، مفروشة، 8000 ريال\n\nعندك أكثر من إعلان؟ أرسلها واحداً تلو الآخر، كل إعلان ثم صوره.\n\nأرسل *عقاراتي* لترى المشاهدات والطلبات، وتغيّر السعر، أو تعلّم ما تأجر وانباع."
+      : "👋 I am *Nerou Finder Agent*.\nSend your ad as it is, then its photos, and it goes into your account. Example:\nApartment for rent in Lusail, 2 bedrooms, 120 sqm, furnished, QAR 8000\n\nSeveral ads? Send them one after another, each followed by its photos.\n\nSend *my listings* to see views and inquiries, change a price, or mark what was rented or sold.",
   tooMany: (lang: Lang) => (lang === "ar" ? "وصلت الحد اليومي من الإعلانات عبر واتساب. أكمل من حسابك أو غداً." : "You reached today's limit of listings by WhatsApp. Continue in your account, or tomorrow.")
 };

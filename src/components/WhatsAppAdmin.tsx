@@ -43,14 +43,14 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
       <div className="flex items-start gap-3">
         <span className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0"><MessageCircle size={22} /></span>
         <div>
-          <h3 className="font-serif text-xl font-semibold leading-tight">{t("Listings by WhatsApp", "إدخال العقارات عبر واتساب")}</h3>
+          <h3 className="font-serif text-xl font-semibold leading-tight">{t("Nerou Finder Agent on WhatsApp", "نيرو فايندر إيجنت على واتساب")}</h3>
           <p className="text-[13px] text-ink-muted mt-0.5">{t("Agents and companies send their ads to your number; the ads go into their accounts.", "يرسل الوكلاء والشركات إعلاناتهم إلى رقمك، فتنزل في حساباتهم.")}</p>
         </div>
       </div>
 
       <p className="text-[12.5px] bg-warning-soft border border-warning/30 rounded-xl px-4 py-3">
-        {t("This links the number like WhatsApp Web, using an open-source library, not an official Meta interface. WhatsApp can block a number used this way, so use a number kept only for this, never your personal one. The bot only answers people who write first.",
-          "يربط الرقم مثل «واتساب ويب» بمكتبة مفتوحة المصدر، وليس بواجهة رسمية من Meta. قد يحظر واتساب رقماً يُستعمل هكذا، فاستعمل رقماً مخصصاً لهذا فقط، لا رقمك الشخصي. ولا يرد البوت إلا على من يراسله أولاً.")}
+        {t("This links the number like WhatsApp Web, using an open-source library, not an official Meta interface. WhatsApp can block a number used this way, so use a number kept only for this, never your personal one. Nerou Finder Agent only answers people who write first.",
+          "يربط الرقم مثل «واتساب ويب» بمكتبة مفتوحة المصدر، وليس بواجهة رسمية من Meta. قد يحظر واتساب رقماً يُستعمل هكذا، فاستعمل رقماً مخصصاً لهذا فقط، لا رقمك الشخصي. ولا يرد نيرو فايندر إيجنت إلا على من يراسله أولاً.")}
       </p>
 
       {error && <p className="text-danger">{error}</p>}
@@ -86,18 +86,18 @@ export default function WhatsAppAdmin({ isRtl }: { isRtl: boolean }) {
             <input type="checkbox" className="mt-1" checked={status.autoPublish} disabled={busy} onChange={e => void act("settings", { autoPublish: e.target.checked })} />
             <span>
               <span className="font-semibold">{t("Publish complete ads automatically", "انشر الإعلان المكتمل تلقائياً")}</span>
-              <span className="block text-[12.5px] text-ink-muted">{t("Complete means: deal, kind, price, area, size, bedrooms and a photo. Otherwise the bot asks for what is missing. Off: every ad waits for the sender to reply “publish”.", "المكتمل: البيع أو الإيجار، النوع، السعر، المنطقة، المساحة، الغرف، وصورة. وإلا يسأل البوت عن الناقص. عند الإيقاف ينتظر كل إعلان رد المرسل بكلمة «نشر».")}</span>
+              <span className="block text-[12.5px] text-ink-muted">{t("Complete means: deal, kind, price, area, size, bedrooms and a photo. Otherwise Nerou Finder Agent asks for what is missing. Off: every ad waits for the sender to reply “publish”.", "المكتمل: البيع أو الإيجار، النوع، السعر، المنطقة، المساحة، الغرف، وصورة. وإلا يسأل نيرو فايندر إيجنت عن الناقص. عند الإيقاف ينتظر كل إعلان رد المرسل بكلمة «نشر».")}</span>
             </span>
           </label>
           <label className="flex items-start gap-2 cursor-pointer">
             <input type="checkbox" className="mt-1" checked={status.smart} disabled={busy || !status.smartAvailable} onChange={e => void act("settings", { smart: e.target.checked })} />
             <span>
-              <span className="font-semibold">{t("Nerou Agent: voice notes and full descriptions in both languages", "نيرو إيجنت: رسائل صوتية ووصف كامل باللغتين")}</span>
+              <span className="font-semibold">{t("Smart mode: voice notes and full descriptions in both languages", "الفهم الذكي: رسائل صوتية ووصف كامل باللغتين")}</span>
               <span className="block text-[12.5px] text-ink-muted">
-                {t("Nerou Agent reads the ad's text (without phone numbers, e-mails or links) or the voice note, never photos or names. On the free allowance, what is sent may be used to improve AI services.",
-                  "يقرأ نيرو إيجنت نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية، ولا تُرسل إليه الصور ولا الأسماء. وفي الحصة المجانية قد يُستعمل ما يُرسل في تحسين خدمات الذكاء الاصطناعي.")}
+                {t("Nerou Finder Agent reads the ad's text (without phone numbers, e-mails or links) or the voice note, never photos or names. On the free allowance, what is sent may be used to improve AI services.",
+                  "يقرأ نيرو فايندر إيجنت نص الإعلان (بلا أرقام هواتف أو بريد أو روابط) أو الرسالة الصوتية، ولا تُرسل إليه الصور ولا الأسماء. وفي الحصة المجانية قد يُستعمل ما يُرسل في تحسين خدمات الذكاء الاصطناعي.")}
               </span>
-              {!status.smartAvailable && <span className="block text-[12.5px] text-danger">{t("Nerou Agent is not set up on the server yet.", "نيرو إيجنت غير مهيأ في الخادم بعد.")}</span>}
+              {!status.smartAvailable && <span className="block text-[12.5px] text-danger">{t("Nerou Finder Agent is not set up on the server yet.", "نيرو فايندر إيجنت غير مهيأ في الخادم بعد.")}</span>}
             </span>
           </label>
           <p className="text-[13px] text-ink-muted">{t("Listings received", "العقارات الواردة")}: {status.listings} · {t("numbers linked by code", "أرقام مربوطة برمز")}: {status.linked}</p>
